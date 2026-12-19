@@ -22,6 +22,9 @@
 
 ---
 
+## AI NOTICE
+This is basically a personal project. Yes this fork is gonna be vibecoded and i dont really care about your opinions because this is a personal project
+
 ## Overview
 
 This is the [RPCS3](https://rpcs3.net) PlayStation 3 emulator as an app for jailbroken PS4 consoles,
