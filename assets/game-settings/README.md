@@ -22,6 +22,9 @@ menu, nothing slower.
 
 `assets/config_database.txt` carries extra settings for every LittleBigPlanet 1, 2 and 3 serial listed in
 `scripts/make-config-db.py`: `SPU Block Size: Mega` and `SPU XFloat Accuracy: Relaxed`, on top of RPCS3's
-recommended Video settings for each title. To use Approximate xfloat instead, put an empty file
-`/data/rpcs3/db-xfloat-approximate-<TITLE ID>.txt` on the console. The matching game patches are in
-`assets/patches/LittleBigPlanet.yml`.
+recommended Video settings for each title. From this fork's general speed-ups (defaults v18), Relaxed is
+also the global default for every game without an xfloat line of its own. Empty switch files force a
+setting for a title: `/data/rpcs3/db-xfloat-approximate-<TITLE ID>.txt` for Approximate,
+`/data/rpcs3/db-xfloat-accurate-<TITLE ID>.txt` for Accurate (without the title ID: every game). They
+change the database config only; a game with a custom config sets `SPU XFloat Accuracy` in that file
+instead. The matching game patches are in `assets/patches/LittleBigPlanet.yml`.

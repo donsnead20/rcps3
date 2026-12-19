@@ -120,23 +120,39 @@ advanced settings, globally or per game.
   in `/data/rpcs3/patch_config.yml`. The patches and per-game settings we've tested are in
   [`assets/patches`](assets/patches) and [`assets/game-settings`](assets/game-settings).
 
-## LittleBigPlanet speed-up (this fork)
+## Speed-ups for every game (this fork)
 
-This fork adds a speed profile for the PS3 versions of LittleBigPlanet 1, 2 and 3:
+This fork adds general speed-ups, and a speed profile for the PS3 versions of LittleBigPlanet 1, 2 and 3:
 
-- **SPU Block Size Mega** is now the default for every game (PS4 defaults v17). It compiles a whole SPU
+- **SPU Block Size Mega** is the default for every game (PS4 defaults v17). It compiles a whole SPU
   function as one unit. Measured on a base PS4: +8 to +15% in Grand Theft Auto IV's game scene.
-- The database entries for LittleBigPlanet 1, 2 and 3 also set **SPU XFloat Accuracy Relaxed**. This is
-  faster on the SPU's float code. To use Approximate instead for a title, create an empty file
-  `/data/rpcs3/db-xfloat-approximate-<TITLE ID>.txt` (for example `db-xfloat-approximate-BCUS98245.txt`).
+- **SPU XFloat Accuracy Relaxed** is the default for every game without a setting of its own (PS4
+  defaults v18). It uses the float hardware's rounding on the last SPU float instructions instead of the
+  wider approximation. The port's console measurements: Dead Space 3's title scene 21.5 -> 27.5 frames/s
+  (+28%), Tekken 6 SPU time -11%. The database entries for LittleBigPlanet 1, 2 and 3 ask for Relaxed as
+  well. A game's database entry or custom config still overrides it. To force Approximate for a title,
+  create an empty file `/data/rpcs3/db-xfloat-approximate-<TITLE ID>.txt`; to force Accurate, create
+  `/data/rpcs3/db-xfloat-accurate-<TITLE ID>.txt`. Without the title ID they apply to every game. These
+  files change the database config; a game with a custom config sets `SPU XFloat Accuracy` in its own
+  file instead.
+- **SPU wake waits** (`spu-wake-seq`) are on by default. A thread that wrote a signal to wake an SPU
+  thread waits microseconds instead of up to 500 us (docs/hook.md v02.94: Sonic the Hedgehog's main
+  thread 93-94% -> 65% busy, its waits 212 -> 11 us). Create an empty file
+  `/data/rpcs3/no-spu-wake-seq.txt` to turn it off.
+- **Shorter starts:** cached PPU code unpacks straight into its final image instead of through a
+  temporary vector and a copy, and is kept as zstd (old gzip caches are converted on their first load);
+  SPU programs and shader records reuse one zstd context and buffer per thread; shader records load
+  under a shared lock; and file reads that need a staging buffer reuse one 64 KiB buffer per thread.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy
   [`assets/patches/patch_config.yml`](assets/patches/patch_config.yml) to `/data/rpcs3/patch_config.yml`.
   Turn a patch off by setting its `Enabled` line to `false`.
 
-These settings have not been measured on a PS4 yet. The first start of a LittleBigPlanet title compiles its
-SPU and PPU code again, so expect the usual long load.
+The new defaults and cache changes have not been measured on a PS4 in this build yet. After this update,
+a game whose xfloat setting changes compiles its SPU code once more and converts its old gzip PPU caches
+to zstd on the first load, so its first start takes longer; games whose database or custom config already
+sets Relaxed, Approximate or Accurate keep their SPU cache. Later starts use the new caches.
 
 ## Your files
 

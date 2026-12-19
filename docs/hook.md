@@ -2415,3 +2415,42 @@ Built the shipping way; the four functions the build log names without a profile
 perf monitor's thread, a callback) have been so in every build that compiled `ps4_main.cpp` since v02.94. The v03.05
 executable with the old driver is kept as `~/rpcs3-build/build/rpcs3-base0305` for a start-by-start comparison
 (`tools/push_exe.py <ip> base0305 rpcs3-base0305`, `tools/ab_twin.py <ip> 2 tekken infamous --exe base0305 main`).
+
+## General speed-ups for every game (v03.08, 2026-12-19; not built or run on a console here)
+
+- **`spu-wake-seq` on by default.** The switch (bit 49, `SPUThread.cpp push_snr` and `wakeup_delay`) started
+  off in v02.94 until a console test cleared it. Those runs did: the on phases had no timeouts and the waits
+  fell from 212 to 11 us on average (Sonic the Hedgehog, main thread 93-94% -> 65% busy, +1% frames/s in an
+  RSX-bound scene), off phases had the timeouts. `/data/rpcs3/no-spu-wake-seq.txt` turns it off.
+- **SPU XFloat Accuracy Relaxed as the global default (defaults v18).** Every game without its own xfloat
+  line (database entry or custom config) now runs Relaxed. The console measurements: Dead Space 3's title
+  scene 21.5 -> 27.5 frames/s (+28%, the v03.03 section above) and Tekken 6's SPU time -11%
+  (`assets/game-settings/README.md`). A game's database line still overrides it, and a custom config
+  replaces the database config. Because v18 makes Relaxed the default, the old
+  `db-xfloat-approximate[-<title ID>].txt` files now force `SPU XFloat Accuracy: Approximate` into the
+  game's database config instead of just leaving its line out (which would have left Relaxed);
+  `db-xfloat-accurate[-<title ID>].txt` does the same for Accurate (`ps4_config_add_core` inserts the line
+  in the YAML `Core:` block). The trace line names the forced setting. The switch files change database
+  configs only: a game with a custom config sets its own xfloat line. Games whose xfloat setting changes
+  compile their SPU code once more; a game whose database or custom config already named Relaxed,
+  Approximate or Accurate keeps its SPU cache. PPU caches stay.
+- **PPU object cache (`Utilities/JITLLVM.cpp`, `Crypto/unzip.cpp`):** on the PS4, newly compiled PPU objects
+  are kept as zstd files (`.zst`, level 1, checksum) instead of `.gz`. An old `.gz` is unpacked once (size
+  from the gzip trailer, straight into the final image via `unzip_to`; before, `unzip()` built an output
+  vector which was then copied into the image) and converted to `.zst` in place. Later starts unpack `.zst`
+  for both passes (`jit_compiler::check` and `jit_compiler::add`); zstd is several times faster than zlib
+  at this, so the one-time conversion write pays for itself. A damaged or torn `.zst` is removed and an old
+  `.gz` / raw file is tried; damaged stored files are removed under their real suffix (`.zst`, `.gz` or
+  raw). The trailer size is checked against gzip's 1032:1 maximum ratio and the 2 GiB limit, and a failed
+  image allocation returns no image instead of aborting, so a corrupt cache cannot stop the app. Other
+  platforms keep `.gz`.
+- **SPU object cache (`Emu/Cell/SPUHLE.cpp`):** `ps4_spu_obj_unpack` uses one `ZSTD_DCtx` per thread
+  (`ZSTD_decompressDCtx`); before, `ZSTD_decompress` made and freed a context for every program (thousands
+  at a game start). Compression already had a per-thread context.
+- **SPIR-V cache (`Emu/RSX/Program/SPIRVCommon.cpp`):** the store's lock is a `shared_mutex`; shader loads
+  look up and `read_at` under the readers' lock instead of holding one mutex through seek + read; packing
+  and unpacking reuse one zstd context and buffer per thread; compression is level 1 instead of 3 (the old
+  records stay readable; the file format and epoch are unchanged).
+- **File reads (`Emu/Cell/lv2/sys_fs.cpp`):** `lv2_file::op_read` and `op_write` share one 64 KiB bounce
+  buffer per thread for guest pointers outside the fast path, instead of allocating and freeing a vector on
+  every call.
