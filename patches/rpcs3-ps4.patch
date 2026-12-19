@@ -22454,10 +22454,10 @@ index 000000000..c920b31a1
 +}
 diff --git a/rpcs3/ps4/ps4_main.cpp b/rpcs3/ps4/ps4_main.cpp
 new file mode 100644
-index 000000000..212fec10d
+index 000000000..6fb6d6073
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_main.cpp
-@@ -0,0 +1,3739 @@
+@@ -0,0 +1,3761 @@
 +// rpcs3: RPCS3's PS4 frontend.
 +//
 +// No Qt: the emulator's callbacks are set up here (as rpcs3/headless_application.cpp and
@@ -24365,6 +24365,8 @@ index 000000000..212fec10d
 +			// Approximate (v02.78) - Accurate computes every SPU float as a double, 256 bits for four, on a CPU that does
 +			// 256-bit work in two halves. What the database wants Accurate for in each game is not known here: the files
 +			// are the user's switch.
++			// This fork's LittleBigPlanet database entries ask for Relaxed (scripts/make-config-db.py); the same switch
++			// files leave a Relaxed line out too, so Approximate is used instead.
 +			static const bool s_xfloat_all = fs::is_file(ps4::c_data_root + "/db-xfloat-approximate.txt");
 +			const bool xfloat_out = s_xfloat_all || fs::is_file(ps4::c_data_root + "/db-xfloat-approximate-" + title_id + ".txt");
 +			std::string config;
@@ -24379,7 +24381,7 @@ index 000000000..212fec10d
 +					continue;
 +				}
 +
-+				if (xfloat_out && line.find("SPU XFloat Accuracy: Accurate") != umax)
++				if (xfloat_out && (line.find("SPU XFloat Accuracy: Accurate") != umax || line.find("SPU XFloat Accuracy: Relaxed") != umax))
 +				{
 +					xfloat_dropped = true;
 +					continue;
@@ -24391,7 +24393,7 @@ index 000000000..212fec10d
 +
 +			ps4_trace("config database: applying the recommended settings for %s%s%s", title_id.c_str(),
 +				dropped ? " (its Multithreaded RSX: true left out: slower on the PS4)" : "",
-+				xfloat_dropped ? " (its SPU XFloat Accuracy: Accurate left out: db-xfloat-approximate file)" : "");
++				xfloat_dropped ? " (its SPU XFloat Accuracy line left out: db-xfloat-approximate file)" : "");
 +			return config;
 +		};
 +
@@ -24558,6 +24560,25 @@ index 000000000..212fec10d
 +		Emulator::SaveSettings(g_cfg.to_string(), "");
 +		fs::write_file(marker, fs::rewrite, std::string("rpcs3 defaults v16 written\n"));
 +		ps4_trace("defaults v16: Accurate SPU Reservations on again");
++	}
++
++	// PS4 defaults v17 (this fork): SPU Block Size Mega for every game that has no block size of its own.
++	// RPCS3 compiles Safe (each SPU block on its own) by default, so every block stores its registers back;
++	// Mega compiles a whole SPU function as one unit and keeps registers in host registers across blocks and
++	// loops. Base PS4, docs/hook.md v02.87: Grand Theft Auto IV's game scene +8 to +15%, five games checked.
++	// A game's own config or database entry can still name another block size.
++	void apply_defaults_v17()
++	{
++		const std::string marker = ps4::c_data_root + "/.defaults-v17";
++		if (fs::is_file(marker))
++		{
++			return;
++		}
++
++		g_cfg.core.spu_block_size.set(spu_block_size_type::mega);
++		Emulator::SaveSettings(g_cfg.to_string(), "");
++		fs::write_file(marker, fs::rewrite, std::string("rpcs3 defaults v17 written\n"));
++		ps4_trace("defaults v17: SPU Block Size Mega");
 +	}
 +
 +	void apply_defaults_v4()
@@ -26042,6 +26063,7 @@ index 000000000..212fec10d
 +	apply_defaults_v14();
 +	apply_defaults_v15();
 +	apply_defaults_v16();
++	apply_defaults_v17();
 +
 +	ps4_trace("config: %s, firmware '%s'", fs::get_config_dir(true).c_str(), utils::get_firmware_version().c_str());
 +

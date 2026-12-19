@@ -15,3 +15,230 @@ PPU-72226efe60453f6289698bf483278d55bc714bc2:
       BLUS31002:
         01.00:
           Enabled: true
+
+# LittleBigPlanet speed patches (assets/patches/LittleBigPlanet.yml).
+PPU-545c1abbf1c562d60fca7435401f020beab76b53:
+  "Disable Score Bubble FX":
+    "LittleBigPlanet":
+      BCES00141:
+        01.30:
+          Enabled: true
+      BCES00611:
+        01.30:
+          Enabled: true
+      BCUS98148:
+        01.30:
+          Enabled: true
+      BCUS98208:
+        01.30:
+          Enabled: true
+      BCJS30018:
+        01.30:
+          Enabled: true
+      BCAS20058:
+        01.30:
+          Enabled: true
+      BCAS20078:
+        01.30:
+          Enabled: true
+      NPEA00241:
+        01.30:
+          Enabled: true
+      NPUA80472:
+        01.30:
+          Enabled: true
+      NPJA00052:
+        01.30:
+          Enabled: true
+  "Disable Blur":
+    "LittleBigPlanet":
+      BCES00141:
+        01.30:
+          Enabled: true
+      BCES00611:
+        01.30:
+          Enabled: true
+      BCUS98148:
+        01.30:
+          Enabled: true
+      BCUS98208:
+        01.30:
+          Enabled: true
+      BCJS30018:
+        01.30:
+          Enabled: true
+      BCAS20058:
+        01.30:
+          Enabled: true
+      BCAS20078:
+        01.30:
+          Enabled: true
+      NPEA00241:
+        01.30:
+          Enabled: true
+      NPUA80472:
+        01.30:
+          Enabled: true
+      NPJA00052:
+        01.30:
+          Enabled: true
+PPU-a74423ca913fc18e46cfe926db1d48e41f9858a9:
+  "Disable MLAA":
+    "LittleBigPlanet 2":
+      BCES00850:
+        01.33:
+          Enabled: true
+      BCES01086:
+        01.33:
+          Enabled: true
+      BCES01345:
+        01.33:
+          Enabled: true
+      BCES01346:
+        01.33:
+          Enabled: true
+      BCES01693:
+        01.33:
+          Enabled: true
+      BCES01694:
+        01.33:
+          Enabled: true
+      BCUS98245:
+        01.33:
+          Enabled: true
+      BCUS98372:
+        01.33:
+          Enabled: true
+      BCAS20113:
+        01.33:
+          Enabled: true
+      BCAS20201:
+        01.33:
+          Enabled: true
+      BCJS30058:
+        01.33:
+          Enabled: true
+      NPEA00324:
+        01.33:
+          Enabled: true
+      NPEA00437:
+        01.33:
+          Enabled: true
+      NPUA80662:
+        01.33:
+          Enabled: true
+  "Disable Score Bubble FX":
+    "LittleBigPlanet 2":
+      BCES00850:
+        01.33:
+          Enabled: true
+      BCES01086:
+        01.33:
+          Enabled: true
+      BCES01345:
+        01.33:
+          Enabled: true
+      BCES01346:
+        01.33:
+          Enabled: true
+      BCES01693:
+        01.33:
+          Enabled: true
+      BCES01694:
+        01.33:
+          Enabled: true
+      BCUS98245:
+        01.33:
+          Enabled: true
+      BCUS98372:
+        01.33:
+          Enabled: true
+      BCAS20113:
+        01.33:
+          Enabled: true
+      BCAS20201:
+        01.33:
+          Enabled: true
+      BCJS30058:
+        01.33:
+          Enabled: true
+      NPEA00324:
+        01.33:
+          Enabled: true
+      NPEA00437:
+        01.33:
+          Enabled: true
+      NPUA80662:
+        01.33:
+          Enabled: true
+PPU-4ff9503c80ff356080c96f3828890906073b8e43:
+  "Disable MLAA":
+    "LittleBigPlanet 3":
+      BCES01663:
+        01.26:
+          Enabled: true
+      BCES02068:
+        01.26:
+          Enabled: true
+      BCUS81138:
+        01.26:
+          Enabled: true
+      BCUS98362:
+        01.26:
+          Enabled: true
+      BCAS20322:
+        01.26:
+          Enabled: true
+      NPEA00515:
+        01.26:
+          Enabled: true
+      NPUA81116:
+        01.26:
+          Enabled: true
+      NPHA80277:
+        01.26:
+          Enabled: true
+  "Disable Score Bubble FX":
+    "LittleBigPlanet 3":
+      BCES01663:
+        01.26:
+          Enabled: true
+      BCES02068:
+        01.26:
+          Enabled: true
+      BCUS81138:
+        01.26:
+          Enabled: true
+      BCUS98362:
+        01.26:
+          Enabled: true
+      BCAS20322:
+        01.26:
+          Enabled: true
+      NPEA00515:
+        01.26:
+          Enabled: true
+      NPUA81116:
+        01.26:
+          Enabled: true
+      NPHA80277:
+        01.26:
+          Enabled: true
+SPU-976d2128f08c362731413b75c934101b76c3d73b:
+  "Disable SPU MLAA - LittleBigPlanet 2 (01)":
+    All:
+      All:
+        All:
+          Enabled: true
+SPU-a129a01a270246c85df18eee0e959ef4263b6510:
+  "Disable SPU MLAA - LittleBigPlanet 2 (02)":
+    All:
+      All:
+        All:
+          Enabled: true
+SPU-702d0205a89d445d15dc0f96548546c4e2e7a59f:
+  "Disable SPU MLAA - LittleBigPlanet 2, LittleBigPlanet 3, LittleBigPlanet Hub":
+    All:
+      All:
+        All:
+          Enabled: true

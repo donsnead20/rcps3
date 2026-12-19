@@ -120,6 +120,24 @@ advanced settings, globally or per game.
   in `/data/rpcs3/patch_config.yml`. The patches and per-game settings we've tested are in
   [`assets/patches`](assets/patches) and [`assets/game-settings`](assets/game-settings).
 
+## LittleBigPlanet speed-up (this fork)
+
+This fork adds a speed profile for the PS3 versions of LittleBigPlanet 1, 2 and 3:
+
+- **SPU Block Size Mega** is now the default for every game (PS4 defaults v17). It compiles a whole SPU
+  function as one unit. Measured on a base PS4: +8 to +15% in Grand Theft Auto IV's game scene.
+- The database entries for LittleBigPlanet 1, 2 and 3 also set **SPU XFloat Accuracy Relaxed**. This is
+  faster on the SPU's float code. To use Approximate instead for a title, create an empty file
+  `/data/rpcs3/db-xfloat-approximate-<TITLE ID>.txt` (for example `db-xfloat-approximate-BCUS98245.txt`).
+- [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
+  turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
+  `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy
+  [`assets/patches/patch_config.yml`](assets/patches/patch_config.yml) to `/data/rpcs3/patch_config.yml`.
+  Turn a patch off by setting its `Enabled` line to `false`.
+
+These settings have not been measured on a PS4 yet. The first start of a LittleBigPlanet title compiles its
+SPU and PPU code again, so expect the usual long load.
+
 ## Your files
 
 Everything the app creates sits in **`/data/rpcs3/`**:

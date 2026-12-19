@@ -17,3 +17,11 @@ sleeps (was `precise-sleep-<TITLE ID>`; `precise-sleep-off-<TITLE ID>` now leave
 sleeping RSX wait (was `rsx-idle-sleep.txt`). Both are PS4 Optimizations (`precise-sleep`,
 `rsx-wait-sleep`): Devil May Cry 4 +12% on a still scene, Tekken 6 +0.7% in a fight and +1.9% in the
 menu, nothing slower.
+
+## LittleBigPlanet profile (in the database, not yet measured on a PS4)
+
+`assets/config_database.txt` carries extra settings for every LittleBigPlanet 1, 2 and 3 serial listed in
+`scripts/make-config-db.py`: `SPU Block Size: Mega` and `SPU XFloat Accuracy: Relaxed`, on top of RPCS3's
+recommended Video settings for each title. To use Approximate xfloat instead, put an empty file
+`/data/rpcs3/db-xfloat-approximate-<TITLE ID>.txt` on the console. The matching game patches are in
+`assets/patches/LittleBigPlanet.yml`.

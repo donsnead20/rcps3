@@ -26,6 +26,10 @@ Video:
 @@ BCAS20055
 Video:
   Write Color Buffers: true
+@@ BCAS20058
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCAS20066
 Video:
   Vulkan:
@@ -51,6 +55,9 @@ Core:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCAS20087
 Video:
   Strict Rendering Mode: true
@@ -80,6 +87,13 @@ Video:
 @@ BCAS20113
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
+@@ BCAS20201
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCAS20270
 Core:
   Accurate RSX reservation access: true
@@ -107,6 +121,10 @@ Video:
 @@ BCAS20311
 Video:
   Anisotropic Filter Override: 0
+@@ BCAS20322
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCAS20333
 Video:
   Allow Host GPU Labels: true
@@ -244,6 +262,9 @@ Core:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES00185
 Audio:
   Enable Buffering: false
@@ -377,6 +398,9 @@ Core:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES00644
 Core:
   SPU XFloat Accuracy: Relaxed
@@ -453,6 +477,9 @@ Video:
 @@ BCES00850
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES00864
 Input/Output:
   Camera: Qt
@@ -505,6 +532,9 @@ Video:
 @@ BCES01086
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES01104
 Video:
   Allow Host GPU Labels: true
@@ -597,6 +627,14 @@ Video:
 @@ BCES01325
 Video:
   Strict Rendering Mode: true
+@@ BCES01345
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
+@@ BCES01346
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES01353
 Video:
   Vulkan:
@@ -657,6 +695,9 @@ Core:
 Video:
   Read Color Buffers: true
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES01670
 Core:
   Accurate RSX reservation access: true
@@ -680,10 +721,16 @@ Video:
 @@ BCES01693
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES01694
 Video:
   Anisotropic Filter Override: 0
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES01740
 Core:
   Libraries Control:
@@ -761,6 +808,9 @@ Audio:
 Video:
   Read Color Buffers: true
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCES02111
 Audio:
   Enable Buffering: false
@@ -932,6 +982,10 @@ Video:
   Relaxed ZCULL Sync: false
 Core:
   SPU Block Size: Mega
+@@ BCJS30018
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCJS30021
 Video:
   Write Color Buffers: true
@@ -972,6 +1026,10 @@ Video:
   Write Color Buffers: true
   Accurate ZCULL stats: false
   Relaxed ZCULL Sync: true
+@@ BCJS30058
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCJS30061
 Video:
   Frame limit: 60
@@ -1040,6 +1098,10 @@ Video:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+@@ BCUS81138
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCUS98102
 Core:
   SPU Decoder: Interpreter (static)
@@ -1160,6 +1222,9 @@ Video:
   Anisotropic Filter Override: 0
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCUS98151
 Audio:
   Enable Buffering: false
@@ -1228,6 +1293,9 @@ Core:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCUS98209
 Core:
   SPU XFloat Accuracy: Relaxed
@@ -1287,6 +1355,9 @@ Video:
 @@ BCUS98245
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCUS98246
 Video:
   Frame limit: 60
@@ -1326,9 +1397,15 @@ Video:
 Video:
   Read Color Buffers: true
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCUS98372
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ BCUS98377
 Core:
   Libraries Control:
@@ -5274,6 +5351,9 @@ Video:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPEA00252
 Video:
   Vulkan:
@@ -5393,6 +5473,9 @@ Core:
 @@ NPEA00324
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPEA00327
 Video:
   Frame limit: PS3 Native
@@ -5539,6 +5622,9 @@ Video:
 @@ NPEA00437
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPEA00438
 Core:
   Libraries Control:
@@ -5669,6 +5755,9 @@ Video:
 Video:
   Read Color Buffers: true
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPEA00521
 Core:
   Accurate RSX reservation access: true
@@ -7527,6 +7616,10 @@ Core:
 Video:
   Read Color Buffers: true
   Write Color Buffers: true
+@@ NPHA80277
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPHB00011
 Video:
   Read Color Buffers: true
@@ -7758,6 +7851,10 @@ Video:
 @@ NPJA00046
 Video:
   MSAA: Disabled
+@@ NPJA00052
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPJA00077
 Video:
   Write Color Buffers: true
@@ -8817,6 +8914,9 @@ Video:
 Video:
   MSAA: Auto
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPUA80480
 Video:
   Vulkan:
@@ -8910,6 +9010,9 @@ Video:
 @@ NPUA80662
 Video:
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPUA80663
 Video:
   Frame limit: 60
@@ -9035,6 +9138,9 @@ Video:
 Video:
   Read Color Buffers: true
   Write Color Buffers: true
+Core:
+  SPU Block Size: Mega
+  SPU XFloat Accuracy: Relaxed
 @@ NPUA81174
 Video:
   Read Color Buffers: true
