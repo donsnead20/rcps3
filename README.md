@@ -255,6 +255,7 @@ Everything the app creates sits in **`/data/rpcs3/`**:
 | ![Ingame](https://img.shields.io/badge/Ingame-f9b32f?style=flat-square) | Dead Space 3 | 17–19 |
 | ![Ingame](https://img.shields.io/badge/Ingame-f9b32f?style=flat-square) | Alice: Madness Returns (BLUS30607) | 13–18 (its normal rate is 30). The first start compiles for about 20 minutes. |
 | ![Ingame](https://img.shields.io/badge/Ingame-f9b32f?style=flat-square) | Grand Theft Auto IV (BLUS30127) | ~8.5 at the first mission (PS4 Pro) |
+| ![Ingame](https://img.shields.io/badge/Ingame-f9b32f?style=flat-square) | LittleBigPlanet (NPUA80472) | 17–18 in the story level, ~30 in menus (PS4 Pro, Boost Mode on). The first start compiles its SPU code. |
 
 A range means the frame rate depends on what's on screen. Tested a game that isn't listed?
 [Open an issue](https://github.com/iHaiDeeZ/rcps3/issues) with the game, its title ID, your console
