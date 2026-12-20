@@ -6946,7 +6946,7 @@ index 000000000..8f90d6634
 +#pragma clang diagnostic pop
 +#endif
 diff --git a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
-index c444e5e98..6c78a6a4a 100644
+index c444e5e98..f89bf144b 100644
 --- a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 +++ b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 @@ -54,12 +54,52 @@ const extern spu_decoder<spu_iflag> g_spu_iflag;
@@ -7158,7 +7158,19 @@ index c444e5e98..6c78a6a4a 100644
  		const auto d = m_ir->CreateZExt(val, get_type<u64[4]>());
  		const auto s = m_ir->CreateShl(m_ir->CreateAnd(d, 0x80000000), 32);
  		const auto e = m_ir->CreateLShr(m_ir->CreateAShr(m_ir->CreateShl(d, 33), 4), 1);
-@@ -1669,6 +1826,10 @@ public:
+@@ -1172,7 +1329,10 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+ 			spu_context_attr(m_ir->CreateStore(m_ir->getInt8(1), spu_ptr(&spu_thread::unsavable)))->setVolatile(true);
+ 		}
+ 
+-		m_ir->CreateCall(m_test_state, {m_thread});
++		// PS4 (rpcs3, v03.16): the call must have the callee's calling convention. With C here, LLVM 21's
++		// InstCombine sees a calling convention mismatch (undefined behaviour) and replaces the call with
++		// poison, so the state check never escapes: state != 0 falls through into other code (vsh.self crash)
++		m_ir->CreateCall(m_test_state, {m_thread})->setCallingConv(m_test_state->getCallingConv());
+ 
+ 		if (may_be_unsafe_for_savestate)
+ 		{
+@@ -1669,6 +1829,10 @@ public:
  		const u32 start0 = _func.entry_point;
  		const usz func_size = _func.data.size();
  
@@ -7169,7 +7181,7 @@ index c444e5e98..6c78a6a4a 100644
  		const auto add_loc = m_spurt->add_empty(std::move(_func));
  
  		if (!add_loc)
-@@ -1703,6 +1864,9 @@ public:
+@@ -1703,6 +1867,9 @@ public:
  			}
  		}
  
@@ -7179,7 +7191,7 @@ index c444e5e98..6c78a6a4a 100644
  		{
  			sha1_context ctx;
  			u8 output[20];
-@@ -1719,6 +1883,54 @@ public:
+@@ -1719,6 +1886,54 @@ public:
  			m_hash_start = hash_start;
  		}
  
@@ -7234,7 +7246,7 @@ index c444e5e98..6c78a6a4a 100644
  #ifdef ARCH_ARM64
  		m_use_tbl2 = !g_spu_llvm_compile_context || g_spu_llvm_compile_context->use_tbl2;
  
-@@ -1730,6 +1942,10 @@ public:
+@@ -1730,6 +1945,10 @@ public:
  
  		spu_log.notice("Building function 0x%x... (size %u, %s)", func.entry_point, func.data.size(), m_hash);
  
@@ -7245,7 +7257,7 @@ index c444e5e98..6c78a6a4a 100644
  		m_pos = func.lower_bound;
  		m_base = func.entry_point;
  		m_size = ::size32(func.data) * 4;
-@@ -1740,6 +1956,11 @@ public:
+@@ -1740,6 +1959,11 @@ public:
  
  		std::string function_log;
  
@@ -7257,7 +7269,7 @@ index c444e5e98..6c78a6a4a 100644
  		this->dump(func, function_log);
  		bool to_log_func = false;
  
-@@ -1773,8 +1994,12 @@ public:
+@@ -1773,8 +1997,12 @@ public:
  
  		m_engine->clearAllGlobalMappings();
  
@@ -7271,7 +7283,7 @@ index c444e5e98..6c78a6a4a 100644
  		_module->setTargetTriple(Triple(jit_compiler::triple2()));
  		_module->setDataLayout(m_jit.get_engine().getTargetMachine()->createDataLayout());
  		m_module = _module.get();
-@@ -1784,7 +2009,7 @@ public:
+@@ -1784,7 +2012,7 @@ public:
  		m_ir = &irb;
  
  		// Add entry function (contains only state/code check)
@@ -7280,7 +7292,7 @@ index c444e5e98..6c78a6a4a 100644
  		const auto main_arg2 = main_func->getArg(2);
  		main_func->setCallingConv(CallingConv::GHC);
  		set_function(main_func);
-@@ -2466,6 +2691,57 @@ public:
+@@ -2466,6 +2694,57 @@ public:
  
  		// Increase block counter with statistics
  		m_ir->SetInsertPoint(label_body);
@@ -7338,7 +7350,7 @@ index c444e5e98..6c78a6a4a 100644
  		const auto pbcount = spu_ptr(&spu_thread::block_counter);
  		m_ir->CreateStore(m_ir->CreateAdd(m_ir->CreateLoad(get_type<u64>(), pbcount), m_ir->getInt64(check_iterations)), pbcount);
  
-@@ -3835,6 +4111,8 @@ public:
+@@ -3835,6 +4114,8 @@ public:
  			m_function_table->eraseFromParent();
  		}
  
@@ -7347,7 +7359,7 @@ index c444e5e98..6c78a6a4a 100644
  		// Create the analysis managers.
  		// These must be declared in this order so that they are destroyed in the
  		// correct order due to inter-analysis-manager references.
-@@ -3856,25 +4134,98 @@ public:
+@@ -3856,25 +4137,98 @@ public:
  		pb.registerLoopAnalyses(lam);
  		pb.crossRegisterProxies(lam, fam, cgam, mam);
  
@@ -7455,7 +7467,7 @@ index c444e5e98..6c78a6a4a 100644
  		if (m_test_state->use_empty())
  		{
  			m_test_state->eraseFromParent();
-@@ -3898,12 +4249,26 @@ public:
+@@ -3898,12 +4252,26 @@ public:
  		std::string& llvm_log = function_log;
  		raw_string_ostream out(llvm_log);
  
@@ -7486,7 +7498,7 @@ index c444e5e98..6c78a6a4a 100644
  			out.flush();
  			spu_log.error("LLVM: Verification failed at 0x%x:\n%s", func.entry_point, llvm_log);
  
-@@ -3983,23 +4348,57 @@ public:
+@@ -3983,23 +4351,57 @@ public:
  				m_jit.fin();
  			}
  #else
@@ -7545,7 +7557,7 @@ index c444e5e98..6c78a6a4a 100644
  		// Install unconditionally, possibly replacing existing one from spu_fast
  		add_loc->compiled = fn;
  
-@@ -4593,7 +4992,30 @@ public:
+@@ -4593,7 +4995,30 @@ public:
  		if (res > 1500 && g_cfg.core.spu_loop_detection)
  		{
  			_spu->state += cpu_flag::wait;
@@ -7576,7 +7588,7 @@ index c444e5e98..6c78a6a4a 100644
  			static_cast<void>(_spu->test_stopped());
  		}
  
-@@ -4715,7 +5137,7 @@ public:
+@@ -4715,7 +5140,7 @@ public:
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
@@ -7585,7 +7597,7 @@ index c444e5e98..6c78a6a4a 100644
  				const auto timestamp = m_ir->CreateLoad(get_type<u64>(), spu_ptr(&spu_thread::ch_dec_start_timestamp));
  				const auto dec_value = m_ir->CreateLoad(get_type<u32>(), spu_ptr(&spu_thread::ch_dec_value));
  				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
-@@ -4864,7 +5286,17 @@ public:
+@@ -4864,7 +5289,17 @@ public:
  		}
  		}
  
@@ -7604,7 +7616,7 @@ index c444e5e98..6c78a6a4a 100644
  		{
  			switch (op.ra)
  			{
-@@ -5540,7 +5972,7 @@ public:
+@@ -5540,7 +5975,7 @@ public:
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
@@ -7613,7 +7625,7 @@ index c444e5e98..6c78a6a4a 100644
  				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
  				const auto tscx = m_ir->CreateMul(m_ir->CreateUDiv(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000));
  				const auto tscm = m_ir->CreateUDiv(m_ir->CreateMul(m_ir->CreateURem(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000)), m_ir->getInt64(utils::get_tsc_freq()));
-@@ -7542,7 +7974,7 @@ public:
+@@ -7542,7 +7977,7 @@ public:
  					{ 0x1011121314151617, 0x000102031c1d1e1f, &cpu_translator::get_type<u32[4]>, 3, 1 },
  					{ 0x1011121314151617, 0x18191a1b00010203, &cpu_translator::get_type<u32[4]>, 3, 0 },
  					{ 0x0001020304050607, 0x18191a1b1c1d1e1f, &cpu_translator::get_type<u64[2]>, 1, 1 },
@@ -7622,7 +7634,7 @@ index c444e5e98..6c78a6a4a 100644
  				};
  
  				// Check important constants from CWD-like constant generation instructions
-@@ -8573,7 +9005,7 @@ public:
+@@ -8573,7 +9008,7 @@ public:
  		return fma32x4(a, b, c, a_known, b_known);
  	}
  
@@ -7631,7 +7643,7 @@ index c444e5e98..6c78a6a4a 100644
  	{
  		const auto c_known = get_known_fp_class<2>(c, spu_zero_fp_classes);
  
-@@ -8595,6 +9027,23 @@ public:
+@@ -8595,6 +9030,23 @@ public:
  			return eval(fmuladd(a, b, c, true));
  		}
  
@@ -7655,7 +7667,7 @@ index c444e5e98..6c78a6a4a 100644
  		// Convert to doubles
  		const auto xa = fpcast<f64[4]>(a);
  		const auto xb = fpcast<f64[4]>(b);
-@@ -8633,7 +9082,7 @@ public:
+@@ -8633,7 +9085,7 @@ public:
  			const auto b_clamp = clamp_smax(b, b_known);
  			
  			a_known.fneg();
@@ -7664,7 +7676,7 @@ index c444e5e98..6c78a6a4a 100644
  		});
  
  		set_vr(op.rt4, fnms(get_vr<f32[4]>(op.ra), get_vr<f32[4]>(op.rb), get_vr<f32[4]>(op.rc)));
-@@ -9002,7 +9451,7 @@ public:
+@@ -9002,7 +9454,7 @@ public:
  				const auto a_clamp = clamp_smax(a, a_known);
  				const auto b_clamp = clamp_smax(b, b_known);
  
@@ -7673,7 +7685,7 @@ index c444e5e98..6c78a6a4a 100644
  			}
  			else
  			{
-@@ -9052,7 +9501,15 @@ public:
+@@ -9052,7 +9504,15 @@ public:
  			const auto base = (b & 0x007ffc00u) << 9; // Base fraction
  			const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
  			const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
@@ -7689,7 +7701,7 @@ index c444e5e98..6c78a6a4a 100644
  			const auto adjustment = comparison & (1 << 23); // exponent adjustement for negative bnew
  			const auto adjust_expo = (b & 0xff800000u) - adjustment;
  			const auto result_expo = clamp_smax(eval(bitcast<f32[4]>(adjust_expo)));
-@@ -9100,7 +9557,15 @@ public:
+@@ -9100,7 +9560,15 @@ public:
  				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
  				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
  				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
@@ -7705,7 +7717,7 @@ index c444e5e98..6c78a6a4a 100644
  				const auto adjust_expo = (fix_exponent | a_sign) - (comparison & (1 << 23)); // exponent adjustement for negative bnew
  				const auto result_expo = clamp_smax(eval(bitcast<f32[4]>(adjust_expo)));
  				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
-@@ -9131,7 +9596,15 @@ public:
+@@ -9131,7 +9599,15 @@ public:
  				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
  				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
  				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
@@ -7721,7 +7733,7 @@ index c444e5e98..6c78a6a4a 100644
  				const auto adjust_expo = final_exponent - (comparison & (1 << 23)); // exponent adjustement for negative bnew
  				const auto result_expo = clamp_positive_smax(eval(bitcast<f32[4]>(adjust_expo)));
  				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
-@@ -9531,6 +10004,17 @@ public:
+@@ -9531,6 +10007,17 @@ public:
  
  	void LQR(spu_opcode_t op) //
  	{
@@ -7739,6 +7751,15 @@ index c444e5e98..6c78a6a4a 100644
  		value_t<u64> addr;
  		addr.value = m_interp_magn ? m_ir->CreateZExt(m_interp_pc, get_type<u64>()) : get_pc_as_u64(m_pos);
  		addr = eval(((get_imm<u64>(op.i16, false) << 2) + addr) & (m_interp_magn ? 0x3fff0 : ~0xf));
+@@ -10110,7 +10597,7 @@ public:
+ 			{
+ 				// Can't afford external tail call in true functions
+ 				m_ir->CreateStore(m_ir->getInt32("BIJT"_u32), _ptr(m_memptr, 0xffdead20));
+-				m_ir->CreateCall(m_test_state, {m_thread});
++				m_ir->CreateCall(m_test_state, {m_thread})->setCallingConv(m_test_state->getCallingConv());
+ 				m_ir->CreateBr(sw->getDefaultDest());
+ 			}
+ 			else
 diff --git a/rpcs3/Emu/Cell/SPURecompiler.h b/rpcs3/Emu/Cell/SPURecompiler.h
 index cc03c8e9a..4a5a64077 100644
 --- a/rpcs3/Emu/Cell/SPURecompiler.h

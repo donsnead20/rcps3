@@ -2712,3 +2712,33 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     and `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.15.pkg`
     with `--keep-old` to the console and the read-back md5 was the same. Its effect on the console has
     not been measured.
+- **v03.16** (built and packaged 2026-12-20, not yet measured on the console): fix the v03.15
+  `vsh.self` SPU crash. The v03.15 console logs showed two SPU threads faulting with signal 10 at
+  `spu_escape` `ret` (`0x400000114b`): `rdi` was `0x2000004` (the SPU thread id, not the thread
+  pointer), so `spu_escape` read the saved stack pointer from `[0x2000004+0x1040]` and crashed at
+  `0x178` (SPU state `STOP|ret`). The faults came from functions compiled at run time by the LLVM
+  recompiler, not from the stored pack objects:
+  - `check_state()` emitted `CreateCall(m_test_state, {m_thread})` with the default C calling
+    convention while `spu_test_state` is declared `preserve_allcc` (and `preserve_most` on ARM64).
+    LLVM 21's `InstCombine` (part of the O2 function pass list) treats a call whose call-site
+    calling convention differs from the callee's as undefined behaviour and replaces it with
+    poison; `SimplifyCFG` then turns the state-check slow path into `unreachable`, and
+    `m_test_state` becomes unused and is erased. The state check no longer escaped and execution
+    fell through into other code. Upstream commit `eda7621f3` ("Restore SPU InstCombine with
+    matching helper calling conventions") has the same fix.
+  - Checked on the build machine with LLVM 21.1.8 `opt -passes='default<O2>'`: the mismatched call
+    becomes `unreachable`; with the call-site convention set to the callee's, the call stays,
+    `spu_test_state` is inlined, and `llc` emits `mov %r13,%rdi; call spu_exec_check_state` then
+    `mov %r13,%rdi; call spu_escape` (thread pointer in `rdi` for both). This is a host LLVM test,
+    not the PS4's LLVM MCJIT path.
+  - Changes (`Emu/Cell/SPULLVMRecompiler.cpp`): both `spu_test_state` calls (`check_state()` and the
+    `add_block_indirect` default exit) now get `->setCallingConv(m_test_state->getCallingConv())`.
+    The SPU key-1 tag `03.09 Dec 19 2026 18:39:54`, `LLVM-O2`, the pack epoch and the PPU cache tag
+    `v8-kup07` are unchanged; the IR has changed, so modules whose stored object was made from the
+    old IR compile once more.
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,275,400 bytes, package `rpcs3-v03.16.pkg` 119,537,664 bytes, md5
+    `00d3625fedb8ec600ff146a3132d16f3`; `scripts/build-rpcs3.sh` and `scripts/check-eboot.sh` passed
+    and `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded
+    `/data/pkg/rpcs3-v03.16.pkg` with `--keep-old` to the console and the read-back md5 was the same.
+    Its effect on the console has not been measured yet.
