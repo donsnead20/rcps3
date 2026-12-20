@@ -18013,6 +18013,29 @@ index 2d53c68ed..c5dc31fd1 100644
  		cfg::_bool play_music_during_boot{this, "Play music during boot sequence", true, true };
  		cfg::_bool enable_gamemode{ this, "Enable GameMode", false, false };
  
+diff --git a/rpcs3/Emu/system_progress.cpp b/rpcs3/Emu/system_progress.cpp
+index bf3decbb6..7e6e25854 100644
+--- a/rpcs3/Emu/system_progress.cpp
++++ b/rpcs3/Emu/system_progress.cpp
+@@ -376,7 +376,18 @@ void progress_dialog_server::operator()()
+ 			if (show_overlay_message)
+ 			{
+ 				// Make sure to update any pending messages. PPU compilation may freeze the image.
++#ifdef __ORBIS__
++				// PS4 (rpcs3, v03.19): refresh_message_queue() asks for a native UI flip; while the picture runs,
++				// leave the flips to the emulation. Keep the hint spinner going only while it is frozen.
++				const auto rsxthr = rsx::get_current_renderer();
++
++				if (!rsxthr || get_system_time() - rsxthr->last_host_flip_timestamp >= 100'000)
++				{
++					rsx::overlays::refresh_message_queue();
++				}
++#else
+ 				rsx::overlays::refresh_message_queue();
++#endif
+ 			}
+ 
+ 			// Leave only if total count is equal to done count
 diff --git a/rpcs3/Emu/title.cpp b/rpcs3/Emu/title.cpp
 index 62306f072..916939f3a 100644
 --- a/rpcs3/Emu/title.cpp

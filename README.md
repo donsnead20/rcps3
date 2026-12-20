@@ -201,14 +201,23 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   under a shared lock; and file reads that need a staging buffer reuse one 64 KiB buffer per thread.
 - **Faster `vsh.self` start:** `vsh.self` no longer precompiles every module in `/dev_flash` before it
   starts; a module compiles when it is loaded, and cached parts still load at once. v03.18: `vsh.self`
-  and its modules use the normal (optimized) PPU code generator again by default. Their objects have a
-  new cache name (`v8-kup27`), so after v03.18 the XMB compiles its loaded modules once more at the
-  first start (an estimate is about 20-30 minutes for all modules vsh loads; not measured on the
-  console); the fast-codegen objects of v03.15-v03.17 stay on disk. Create an empty
+  and its modules use the normal (optimized) PPU code generator again by default, and the console shows
+  the gain: in the `Air Paint` theme the XMB holds 60 frames/s (its frame limit) with the main PPU
+  thread at 20% busy instead of 31-34%; the default 3D theme stays SPU-bound. Their objects have a new
+  cache name (`v8-kup27`), so after v03.18 the XMB compiles its loaded modules once more when they load
+  (on the console: 200 parts in about 18 minutes of XMB use, with 7 freezes of 10 s or more, up to
+  35 s of 0 frames/s; the parts stay cached for the next starts); the fast-codegen objects of
+  v03.15-v03.17 stay on disk. Create an empty
   `/data/rpcs3/ppu-fast-codegen-vsh.txt` to go back to LLVM's fast code generator for `vsh.self`
   (compiles much faster, runs slower; the v03.15-v03.17 cache loads at once). For games,
   `/data/rpcs3/ppu-fast-codegen.txt` or `/data/rpcs3/ppu-fast-codegen-<TITLE ID>.txt` turns the faster
   compile on; existing cached objects keep loading.
+- **No frame drop from the compile hints (v03.19):** the progress dialog refreshed the message overlay
+  every 10 ms, and each refresh asked for a native UI flip (a hard sync and a second flip of the
+  frame). With a compile hint on screen during module loads, the console's XMB stayed at 37-38 frames/s
+  with 38 hard syncs a second (60 frames/s and 0 hard syncs without the hint). The hint now animates
+  only while no frame was presented for 100 ms (a compile froze the picture); frames at 10 frames/s or
+  more keep their flips. No cache change: v03.19 compiles nothing again.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

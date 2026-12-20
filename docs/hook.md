@@ -2829,7 +2829,7 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     - One trace of a session also had about 2.5 minutes of 0 frames/s with main_thread 99% busy (trace
       105.7-241 s); the next trace is a new start about 13 s later. That stretch was not looked into.
 
-- **v03.18** (built and packaged 2026-12-20, not yet measured on the console): vsh PPU code with the normal
+- **v03.18** (built and packaged 2026-12-20, measured on the console 2026-12-20): vsh PPU code with the normal
   (optimized) LLVM code generator again. v03.15 had switched vsh.self and its modules to `flag_fast_codegen`
   (LLVM `CodeGenOptLevel::None`, FastISel) to shorten the first compile. The console's vsh cache objects from
   v03.15-v03.17 are that code: in `explore_plugin`'s cached parts fetched earlier (4,624 and 4,841 blocks a
@@ -2877,5 +2877,53 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     128,275,392 bytes, package `rpcs3-v03.18.pkg` 119,537,664 bytes, md5
     `86f9548eea293648a036aad95d1b844b`; `scripts/build-rpcs3.sh` and `scripts/check-eboot.sh` passed and
     `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.18.pkg`
-    with `--keep-old` to the console and the read-back md5 was the same. Its effect on the console has not
-    been measured.
+    with `--keep-old` to the console and the read-back md5 was the same.
+  - Measured on the console (2026-12-20, `/data/rpcs3/cache/RPCS3.log` and `/data/rpcs3/boot-trace.log`, one
+    19.5-minute session):
+    - The speed-up is real and the `Air Paint` theme cannot show it: the theme already ran at the 60
+      frames/s frame limit. In v03.18 the 9 five-second reports from 1124.2 s on (after the theme loaded)
+      are 60.0-60.2 frames/s (one 53.9 at 1149.3 s), `PPU[0x1000000] main_thread` 20-21%, `rsx::thread`
+      under 10%, 1.0 submit a frame, setup 0.24 ms, flip 0.46-0.52 ms; draws a frame are 39 in the first
+      reports and 47 in the last three (`PS4VK: 60.0 flips/s ... flip thread waited 0.88 ms per flip`).
+      v03.17 on the same theme: 60.0 frames/s, main_thread 31-34% (spikes to 44%), 49 draws a frame. Same
+      capped frame rate, main thread about a third lighter (31% -> 20%). `Classic` (40.6 frames/s in
+      v03.17, main_thread 50%) and the default 3D theme were not measured in this session; the default
+      theme stays SPU-bound (its QGL SPU kernel was 98-99% in v03.17).
+    - The first v03.18 start compiled the vsh parts on demand, as v03.15-v03.17 did, but with the slower
+      optimized code generator: 200 parts (`v8-kup27-...`, all `(new)`) in 0:00:09.9-0:18:15.7, the first
+      64 (the vsh.self boot modules) 0:00:09.9-0:03:47 with 7 PPUW workers at 56-99% and the frame rate
+      at 29.6-29.8 frames/s. Later modules compiled while the XMB was used (Settings, media, network
+      pages), with 7 `stall: no frame presented for 10 s` lines (trace 250.8, 321.0, 356.2, 501.8,
+      672.4, 717.7, 788.1 s) and 0.0 frames/s stretches of 5-35 s. All 200 parts are now in the cache
+      under `v8-kup27`; the next start loads them without compiling.
+    - For 14 minutes (trace 260.7-1084 s) the XMB ran at 37-38 frames/s with one extra submit a frame:
+      `submit causes: 76.3/s = frame end 38.2 ... hard syncs 38.2` (1008.9 s; `rsx::thread` 19%, no other
+      thread above 10%). A hard sync is `flush_command_queue(true)`: in `VKGSRender::handle_flip_request`
+      the native UI flip does it, and the flip is followed by a flip of the current frame. Inferred cause
+      (from the code paths and the 145 of 145 five-second XMB windows with hard syncs against 0.0 from
+      1104 s on; not seen directly): the progress dialog loop calls `rsx::overlays::refresh_message_queue()`
+      every 10 ms, which asks for a native UI flip at most once per 16.6 ms (`overlay::refresh`), and that
+      runs while a compile hint message is on screen. When the hint was gone (after 1099-1124 s):
+      `hard syncs 0.0` and 60.0 frames/s. The message overlay with the spinner is the `Compiling PPU
+      modules` / `Compiling shaders` hint (`Show PPU compilation hint` and `Show shader compilation hint`
+      are both on in the console config). The 0 frames/s stretches come from the PPU compile itself
+      waiting for a module, not from this.
+
+- **v03.19** (built, packaged and uploaded 2026-12-20, not yet measured on the console): the compile hints
+  no longer take GPU flips from a running picture. v03.18 left the XMB at 37-38 frames/s with 38 hard
+  syncs a second for as long as a hint message was on screen (see above).
+  - Change (`Emu/system_progress.cpp`, progress dialog loop): in the PS4 build
+    `rsx::overlays::refresh_message_queue()` is called only when no frame was presented for 100 ms
+    (`rsx::thread::last_host_flip_timestamp`). While the picture is frozen by a PPU compile the spinner
+    still animates every 16.6 ms as before (the loop runs every 10 ms). Frames at 10 frames/s or more
+    (every theme: the default 3D theme was 17.4, Classic 40.6) now leave the flips to the emulation: the
+    progress loop does not ask for native UI flips, so the hint message stays on screen (from its one
+    flip when it is queued) without animating. Nothing else changes: the PPU cache tags (`v8-kup27` for
+    vsh, `v8-kup07` for titles) and the SPU key 1 are the same, so installing v03.19 compiles no code
+    again (the 200 vsh parts of the first v03.18 start stay valid).
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,275,392 bytes (`/home/bear5/rpcs3-build/oelf/v03.19.elf`), package `rpcs3-v03.19.pkg`
+    119,537,664 bytes, md5 `2f5183969f17cedfa2d246ad80758183`; `scripts/build-rpcs3.sh` and
+    `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
+    `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.19.pkg` with `--keep-old` to the console and the
+    read-back md5 was the same. Not measured on the console yet.
