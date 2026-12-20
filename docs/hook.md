@@ -2723,9 +2723,12 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     LLVM 21's `InstCombine` (part of the O2 function pass list) treats a call whose call-site
     calling convention differs from the callee's as undefined behaviour and replaces it with
     poison; `SimplifyCFG` then turns the state-check slow path into `unreachable`, and
-    `m_test_state` becomes unused and is erased. The state check no longer escaped and execution
-    fell through into other code. Upstream commit `eda7621f3` ("Restore SPU InstCombine with
-    matching helper calling conventions") has the same fix.
+    `m_test_state` becomes unused and is erased. So the compiled state-check slow path has no
+    escape call (in the host test the block ends in `unreachable` after the `update_pc` store);
+    the console crash registers show execution reaching `spu_escape` with a stale `rdi` (the
+    thread id), which fits this missing escape path. This mechanism is inferred from the host
+    test and the crash registers, not observed on the console. Upstream commit `eda7621f3`
+    ("Restore SPU InstCombine with matching helper calling conventions") has the same fix.
   - Checked on the build machine with LLVM 21.1.8 `opt -passes='default<O2>'`: the mismatched call
     becomes `unreachable`; with the call-site convention set to the callee's, the call stays,
     `spu_test_state` is inlined, and `llc` emits `mov %r13,%rdi; call spu_exec_check_state` then
