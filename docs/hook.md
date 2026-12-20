@@ -2834,12 +2834,12 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
   (LLVM `CodeGenOptLevel::None`, FastISel) to shorten the first compile. The console's vsh cache objects from
   v03.15-v03.17 are that code: in `explore_plugin`'s cached parts fetched earlier (4,624 and 4,841 blocks a
   part) a block averages 41.9 and 41.4 host instructions, and 40.9% of the instructions of the first part are
-  `movq` to or from the stack (example `__0x64034`: 24 instructions that save and reload rdi, rsi, r14, rbx,
-  r12, rbp and r13 around one `lwz`/`stw` pair); the port's optimized PPU objects average 15.3 host
+  `movq` to or from the stack (example `__0x64034`: 22 instructions, 14 of them saving and reloading rdi, rsi,
+  r14, rbx, r12, rbp and r13, around one `lwz`/`stw` pair); the port's optimized PPU objects average 15.3 host
   instructions a block (docs/ppc-ideas.md, Tekken 6). The XMB main thread is the busy thread in the Classic
-  theme (50-53%, 41 frames/s) and about 60% of its busy samples in the default theme are recompiled vsh code
-  (`samples.log` window 0: 142 samples in the emulator's own code, about 900 in recompiled code, 3,900 in
-  waits), so the slow code is a direct limit of the menus. The frame-rate change and the length of the
+  theme (50-53%, 41 frames/s) and about 80% of its busy samples in the default theme are recompiled vsh code
+  (`samples.log` window 0: 1,100 samples not in a wait: 142 in the emulator's own code, about 900 in
+  recompiled code, 3,900 in waits), so the slow code is a direct limit of the menus. The frame-rate change and the length of the
   one-time compile have not been measured on the console.
   - Changes (`Emu/Cell/PPUThread.cpp`, `Utilities/JITLLVM.cpp`):
     - `ps4_ppu_fast_codegen()`: vsh is no longer fast by default. Fast codegen for vsh needs
@@ -2859,8 +2859,8 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     5,000 block-like functions from v03.15): `-O0` 0.46 s and 69,996 instructions; `-O1` 1.62 s, `-O2`
     1.72 s, `-O3` 1.72 s, and the three outputs are identical (605,296 bytes, 44,998 instructions). There
     is no cheaper middle level in this LLVM: the normal vsh compile costs about 3.6x the fast one. The
-    console's v03.15 log compiled 131 vsh parts in 6 min 24 s with fast codegen (0:00:11.8 to 0:06:35.2, 7
-    PPUW workers, 0:00:07.4 for the first vsh.self part), and the
+    console's v03.15 log compiled 131 vsh parts in 6 min 24 s with fast codegen (0:00:11.8 to 0:06:35.2, up
+    to 7 PPUW workers at once, 0:00:07.4 for the first vsh.self part), and the
     v03.14 trace had 20-40 s of code generation for a 5,000-block part. An estimate for the first v03.18
     start is therefore roughly 20-30 minutes for all modules vsh loads (not measured on the console); with
     `/data/rpcs3/ppu-fast-codegen-vsh.txt` the old `v8-kup07` objects load at once.

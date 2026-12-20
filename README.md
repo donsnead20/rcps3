@@ -203,7 +203,8 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   starts; a module compiles when it is loaded, and cached parts still load at once. v03.18: `vsh.self`
   and its modules use the normal (optimized) PPU code generator again by default. Their objects have a
   new cache name (`v8-kup27`), so after v03.18 the XMB compiles its loaded modules once more at the
-  first start; the fast-codegen objects of v03.15-v03.17 stay on disk. Create an empty
+  first start (an estimate is about 20-30 minutes for all modules vsh loads; not measured on the
+  console); the fast-codegen objects of v03.15-v03.17 stay on disk. Create an empty
   `/data/rpcs3/ppu-fast-codegen-vsh.txt` to go back to LLVM's fast code generator for `vsh.self`
   (compiles much faster, runs slower; the v03.15-v03.17 cache loads at once). For games,
   `/data/rpcs3/ppu-fast-codegen.txt` or `/data/rpcs3/ppu-fast-codegen-<TITLE ID>.txt` turns the faster
