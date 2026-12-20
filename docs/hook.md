@@ -2745,3 +2745,59 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     and `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded
     `/data/pkg/rpcs3-v03.16.pkg` with `--keep-old` to the console and the read-back md5 was the same.
     Its effect on the console has not been measured yet.
+
+- **v03.17** (built and packaged 2026-12-20, not yet measured on the console): fix the PPU freeze after
+  the vsh disclaimer screen. On the console v03.16 fixed the SPU crash; the app then froze at 0:01:02
+  (`FATAL VM: ... Access violation executing location 0x80a90000 (unmapped memory)`, `Emulation has
+  been frozen!`) in `explore_plugin` (`CIA 0x1695eb4`, `LR 0x1695edc`, `r12 0x10d0934`). None of this
+  was run on a console here.
+  - Console log (`RPCS3.log`), what it shows:
+    - `libmtp.sprx` (`/dev_flash/vsh/module/libmtp.sprx`) loaded at 0:00:42.02 (code 0x10b0000..0x10c7bc3,
+      data 0x10d0000..0x10d1903, rtoc 0x10d8b20) and exported module `cellMtp` (e.g. NID 0xE667026D at
+      OPD 0x10d0934, 0xFCBD741D at 0x10d092c).
+    - Its `module_start` (0x10b4100) returned 1, so `_sys_prx_start_module` logged
+      `Start entry function returned SYS_PRX_NO_RESIDENT (0x1)` at 0:00:42.1009, called
+      `unload_exports()` and `_sys_prx_unload_module()`, and `ppu_unload_prx()` freed libmtp's segments.
+    - Later importers still had `cellMtp` bound to libmtp's OPDs: modules at 0:00:50.729 and 0:00:52.105
+      (NIDs 0xA4442261, 0xC1727CAC) and `explore_plugin` at 0:00:59.286 (NIDs 0xE667026D -> stub 0x189e700,
+      0xFCBD741D -> stub 0x189e738).
+  - Cause: `ppu_load_exports()`'s `unload_exports` branch only called `ppu_register_library_lock(name, false)`;
+    it left `ppu_linkage_info::modules["cellMtp"].functions[nid].export_addr` at the unloaded libmtp's OPD
+    address. `ppu_unload_prx()` does not clear exports either (its export-cleanup block was commented out
+    and `prx.exports` is never filled). So `ppu_load_imports()` linked new importers to memory that had
+    been freed.
+  - Decoded from the cached PPU objects of `explore_plugin`: the crash is in the block that calls
+    `0xE667026D` through stub `0x189e700`; the stub reads the OPD word at 0x10d0934, and the thread
+    stopped with `r12 = 0x10d0934` (OPD address) just before reading it. The fault address 0x80a90000 is
+    consistent with the OPD word having been reused by then (the stub forms the jump target from it); the
+    word itself was not read back from guest memory, so that part is inferred.
+  - Changes (`Emu/Cell/PPUModule.cpp`):
+    - `ppu_load_exports()`, unload branch: after `ppu_register_library_lock(module_name, false)` it logs
+      `** Unloaded module '<name>' (exports unregistered)` and walks the module's export table. For each
+      exported function still linked to the unloading module's OPD (`export_addr == faddr`), it sets
+      `export_addr` back to the static HLE function address (if the module has a static export of that
+      NID) or 0, writes that address - or the unregistered-function placeholder of `ppu_function_manager`
+      when no address is left - into every recorded import slot (`flink.imports`), and patches every
+      recorded function reference (`flink.frefss`). Variables do the same (`export_addr` back to
+      `static_var->addr` or 0, refs patched). The importer sets are kept, so if the library is loaded
+      again the normal branch re-links all importers to the new exports. Forced-HLE exports
+      (`export_addr = target - 4`) already point to HLE code and are left alone.
+    - Importers that load after the unload now get the placeholder and, if called, print
+      `Unregistered function called (LR=...)`, set r3 = 0 and return to LR, instead of jumping into freed
+      memory.
+    - `ppu_unload_prx()`: deleted the dead commented-out export-restore block (same cleanup, never
+      compiled).
+  - Note: this fixes the crash from the dangling export, not the reason libmtp's `module_start` returns
+    nonzero (`0x10c0f84` calls `0xF4A52EC2`/`0x10b0a8c` and `0x6FFAE9BA`/`0x10b0924` and returns their
+    nonzero result; why is not known). `cellMtp` itself does not work until that init succeeds;
+    explore_plugin's cellMtp calls now get 0 back without doing anything. The next console log should
+    show `** Unloaded module 'cellMtp' (exports unregistered)` at ~0:00:42 and possibly
+    `Unregistered function called` lines; check if XMB reaches the home screen.
+  - The change is in the loader/linkage code only: PPU cache tag `v8-kup07` and the SPU key-1 tag
+    `03.09 Dec 19 2026 18:39:54` are unchanged, stored cache objects stay valid.
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,275,392 bytes, package `rpcs3-v03.17.pkg` 119,537,664 bytes, md5
+    `9a3e24fdc244491d542739353d8d2fc6`; `scripts/build-rpcs3.sh` and `scripts/check-eboot.sh` passed and
+    `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.17.pkg`
+    with `--keep-old` and the read-back md5 was the same. Its effect on the console has not been
+    measured yet.

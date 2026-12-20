@@ -2703,6 +2703,94 @@ index 608e213ab..f3365ef26 100644
 +#endif
  	return true;
  }
+diff --git a/rpcs3/Emu/Cell/PPUModule.cpp b/rpcs3/Emu/Cell/PPUModule.cpp
+index eeda8bda2..bee218c33 100644
+--- a/rpcs3/Emu/Cell/PPUModule.cpp
++++ b/rpcs3/Emu/Cell/PPUModule.cpp
+@@ -808,6 +808,59 @@ static auto ppu_load_exports(const ppu_module<lv2_obj>& _module, ppu_linkage_inf
+ 			if (::at32(*loaded_flags, unload_index))
+ 			{
+ 				ppu_register_library_lock(module_name, false);
++				ppu_loader.notice("** Unloaded module '%s' (exports unregistered)", module_name);
++
++				// Unregister the exports of this module so that imports resolved after its unload
++				// do not point to freed memory, and revert the imports that already point to it
++				if (const auto m = link->modules.find(module_name); m != link->modules.end())
++				{
++					const auto fnids = +lib.nids;
++					const auto faddrs = +lib.addrs;
++
++					for (u32 i = 0, end = lib.num_func; i < end; i++)
++					{
++						const u32 fnid = _module.get_ref<u32>(fnids, i);
++						const u32 faddr = _module.get_ref<u32>(faddrs, i);
++
++						if (auto it = m->second.functions.find(fnid); it != m->second.functions.end() && it->second.export_addr == faddr)
++						{
++							auto& flink = it->second;
++							flink.export_addr = flink.static_func ? g_fxo->get<ppu_function_manager>().func_addr(flink.static_func->index) : 0;
++
++							const u32 link_addr = flink.export_addr ? flink.export_addr : g_fxo->get<ppu_function_manager>().addr;
++
++							for (const u32 addr : flink.imports)
++							{
++								_module.get_ref<u32>(addr) = link_addr;
++							}
++
++							for (const u32 fref : flink.frefss)
++							{
++								ppu_patch_refs(_module, nullptr, fref, link_addr);
++							}
++						}
++					}
++
++					const auto vnids = lib.nids + lib.num_func;
++					const auto vaddrs = lib.addrs + lib.num_func;
++
++					for (u32 i = 0, end = lib.num_var; i < end; i++)
++					{
++						const u32 vnid = _module.get_ref<u32>(vnids, i);
++						const u32 vaddr = _module.get_ref<u32>(vaddrs, i);
++
++						if (auto it = m->second.variables.find(vnid); it != m->second.variables.end() && it->second.export_addr == vaddr)
++						{
++							auto& vlink = it->second;
++							vlink.export_addr = vlink.static_var ? vlink.static_var->addr : 0;
++
++							for (const u32 vref : vlink.imports)
++							{
++								ppu_patch_refs(_module, nullptr, vref, vlink.export_addr);
++							}
++						}
++					}
++				}
+ 			}
+ 
+ 			continue;
+@@ -2064,23 +2117,6 @@ void ppu_unload_prx(const lv2_prx& prx)
+ 		pinfo->imports.erase(imp.first);
+ 	}
+ 
+-	//for (auto& exp : prx.exports)
+-	//{
+-	//	auto pinfo = static_cast<ppu_linkage_info::module_data::info*>(exp.second);
+-	//	if (pinfo->static_func)
+-	//	{
+-	//		pinfo->export_addr = g_fxo->get<ppu_function_manager>().func_addr(pinfo->static_func->index);
+-	//	}
+-	//	else if (pinfo->static_var)
+-	//	{
+-	//		pinfo->export_addr = pinfo->static_var->addr;
+-	//	}
+-	//	else
+-	//	{
+-	//		pinfo->export_addr = 0;
+-	//	}
+-	//}
+-
+ 	if (lock)
+ 	{
+ 		lock.unlock();
 diff --git a/rpcs3/Emu/Cell/PPUThread.cpp b/rpcs3/Emu/Cell/PPUThread.cpp
 index 6794294f5..ca7629d0c 100644
 --- a/rpcs3/Emu/Cell/PPUThread.cpp
