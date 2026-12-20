@@ -2746,7 +2746,7 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `/data/pkg/rpcs3-v03.16.pkg` with `--keep-old` to the console and the read-back md5 was the same.
     Its effect on the console has not been measured yet.
 
-- **v03.17** (built and packaged 2026-12-20, not yet measured on the console): fix the PPU freeze after
+- **v03.17** (built and packaged 2026-12-20; works on the console, see the last bullet): fix the PPU freeze after
   the vsh disclaimer screen. On the console v03.16 fixed the SPU crash; the app then froze at 0:01:02
   (`FATAL VM: ... Access violation executing location 0x80a90000 (unmapped memory)`, `Emulation has
   been frozen!`) in `explore_plugin` (`CIA 0x1695eb4`, `LR 0x1695edc`, `r12 0x10d0934`). None of this
@@ -2799,5 +2799,24 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     128,275,392 bytes, package `rpcs3-v03.17.pkg` 119,537,664 bytes, md5
     `9a3e24fdc244491d542739353d8d2fc6`; `scripts/build-rpcs3.sh` and `scripts/check-eboot.sh` passed and
     `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.17.pkg`
-    with `--keep-old` and the read-back md5 was the same. Its effect on the console has not been
-    measured yet.
+    with `--keep-old` and the read-back md5 was the same.
+  - Measured on the console (2026-12-20, `/data/rpcs3/cache/RPCS3.log` and `/data/rpcs3/boot-trace.log`):
+    the fix works. The XMB passes the disclaimer screen and reaches the home screen. Three starts
+    show `** Unloaded module 'cellMtp' (exports unregistered)` at 0:00:25.77, 0:00:30.18 and 0:00:26.48,
+    and two `Unregistered function called (LR=0x189e728)` / `(LR=0x189e760)` lines from main_thread at
+    0:00:45.89, 0:00:55.04 and 0:00:46.06 (explore_plugin's cellMtp calls, now the placeholder); no
+    fault, no freeze.
+  - The user found the XMB menu slow with the default 3D dynamic theme and smooth with the `Air Paint`
+    theme. The numbers from the console agree:
+    - Default 3D dynamic theme: 17.4 frames/s steady, `SPU[0x0000300] SceQglLinesCellSpursKernel0` 98-99%
+      busy (one emulated SPU thread saturated), `PPU[0x1000000] main_thread` 26-34%, `rsx::thread`
+      20-25%, 81-96 draws a frame; PUTLLC ~700/s with 0 SPU writer locks (so not the reservation locks).
+    - `Air Paint` theme: 60.0 frames/s in the 20 five-second reports after the theme change (last at
+      431.5 s), main_thread 31%, `rsx::thread` 7%, every SPU thread 2% or less
+      (`SceQglLinesCellSpursKernel0` idle), PUTLLC 0/s, 49 draws a frame.
+    - So the limit is the dynamic theme's 3D animation, which runs its line rendering in that SPU
+      kernel: the emulated SPU is too slow for it (17.4 frames/s against 60). Not a v03.17 regression;
+      the same theme is the limit of SPU emulation speed here. `Air Paint` (or another theme without
+      the 3D animation) keeps 60 frames/s at the menu.
+    - One trace of a session also had about 2.5 minutes of 0 frames/s with main_thread 99% busy (trace
+      105.7-241 s); the next trace is a new start about 13 s later. That stretch was not looked into.
