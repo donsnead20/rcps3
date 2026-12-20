@@ -2828,3 +2828,54 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
       no SPU writer locks happen, so a setting cannot close the 17.4-to-60 gap.
     - One trace of a session also had about 2.5 minutes of 0 frames/s with main_thread 99% busy (trace
       105.7-241 s); the next trace is a new start about 13 s later. That stretch was not looked into.
+
+- **v03.18** (built and packaged 2026-12-20, not yet measured on the console): vsh PPU code with the normal
+  (optimized) LLVM code generator again. v03.15 had switched vsh.self and its modules to `flag_fast_codegen`
+  (LLVM `CodeGenOptLevel::None`, FastISel) to shorten the first compile. The console's vsh cache objects from
+  v03.15-v03.17 are that code: in `explore_plugin`'s cached parts fetched earlier (4,624 and 4,841 blocks a
+  part) a block averages 41.9 and 41.4 host instructions, and 40.9% of the instructions of the first part are
+  `movq` to or from the stack (example `__0x64034`: 24 instructions that save and reload rdi, rsi, r14, rbx,
+  r12, rbp and r13 around one `lwz`/`stw` pair); the port's optimized PPU objects average 15.3 host
+  instructions a block (docs/ppc-ideas.md, Tekken 6). The XMB main thread is the busy thread in the Classic
+  theme (50-53%, 41 frames/s) and about 60% of its busy samples in the default theme are recompiled vsh code
+  (`samples.log` window 0: 142 samples in the emulator's own code, about 900 in recompiled code, 3,900 in
+  waits), so the slow code is a direct limit of the menus. The frame-rate change and the length of the
+  one-time compile have not been measured on the console.
+  - Changes (`Emu/Cell/PPUThread.cpp`, `Utilities/JITLLVM.cpp`):
+    - `ps4_ppu_fast_codegen()`: vsh is no longer fast by default. Fast codegen for vsh needs
+      `/data/rpcs3/ppu-fast-codegen-vsh.txt`; `/data/rpcs3/no-ppu-fast-vsh.txt` still forces the normal
+      generator for vsh (now the default); `/data/rpcs3/ppu-fast-codegen.txt` and
+      `/data/rpcs3/ppu-fast-codegen-<title ID>.txt` for games are as before. The files are still read once
+      at the first PPU compile (restart after a change).
+    - `ps4_ppu_cache_tag()`: bit 32 of the PPU tag is set for vsh with the normal code generator, so its
+      parts are named `v8-kup27` (`v8-kup%02x` 0x27 with the three PPU switches on). The v03.15-v03.17
+      fast-codegen vsh objects keep `v8-kup07` and load at once when `ppu-fast-codegen-vsh.txt` is present;
+      with the default they are left untouched and vsh compiles its loaded modules once more under
+      `v8-kup27`. Games keep `v8-kup07`, so no title recompiles its PPU modules because of v03.18. With all
+      PPU switches off a normal-codegen vsh part is `v8-kup20`.
+    - The `ppu: initialize <name> (<N> functions)` trace line says `[optimized codegen]` for vsh now (it
+      said nothing before); `[fast codegen]` and the compile log's `(fast codegen)` are unchanged.
+  - Code generator levels on the build machine (host `llc` 23.1.7, the synthetic `/tmp/bench.ll` module of
+    5,000 block-like functions from v03.15): `-O0` 0.46 s and 69,996 instructions; `-O1` 1.62 s, `-O2`
+    1.72 s, `-O3` 1.72 s, and the three outputs are identical (605,296 bytes, 44,998 instructions). There
+    is no cheaper middle level in this LLVM: the normal vsh compile costs about 3.6x the fast one. The
+    console's v03.15 log compiled 131 vsh parts in 6 min 24 s with fast codegen (0:00:11.8 to 0:06:35.2, 7
+    PPUW workers, 0:00:07.4 for the first vsh.self part), and the
+    v03.14 trace had 20-40 s of code generation for a 5,000-block part. An estimate for the first v03.18
+    start is therefore roughly 20-30 minutes for all modules vsh loads (not measured on the console); with
+    `/data/rpcs3/ppu-fast-codegen-vsh.txt` the old `v8-kup07` objects load at once.
+  - Also looked into, not changed: the 0 fps stretch of the v03.17 run 2 (trace 105.7-241 s). Its
+    `samples.log` (windows 6-10) shows `rsx::thread` in `ps4_vkt::wait_seq` (`s_done_cv`), reached from
+    `vkQueueSubmit` <- `vk::queue_submit` <- `VKGSRender::close_and_submit_command_buffer` <-
+    `flush_command_queue` <- `scaled_image_from_memory` <- `rsx::nv3089::image_in` <- `run_FIFO`, with
+    `main_thread` 96-100% in `utils::spin_wait<..., vk::flush_request_task::producer_wait>`; the RSX
+    Recorder thread is in `_umtx_op` (its wait-stack words name `radv_amdgpu_cs_finalize` /
+    `radv_amdgpu_winsys_cs_pad`), and the `vk record:` trace lines read 0 calls and 0 segments from 105.7 s
+    on. The worker did not finish the segment the submit was waiting for; the cause was not found and not
+    reproduced.
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,275,392 bytes, package `rpcs3-v03.18.pkg` 119,537,664 bytes, md5
+    `86f9548eea293648a036aad95d1b844b`; `scripts/build-rpcs3.sh` and `scripts/check-eboot.sh` passed and
+    `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.18.pkg`
+    with `--keep-old` to the console and the read-back md5 was the same. Its effect on the console has not
+    been measured.

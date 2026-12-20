@@ -416,7 +416,7 @@ index 962f347bf..9cfe20898 100644
  #if 0
  	static const struct tmp_perf_map
 diff --git a/Utilities/JITLLVM.cpp b/Utilities/JITLLVM.cpp
-index 46a6c3ff6..adbfe2d52 100644
+index 46a6c3ff6..c16f1e859 100644
 --- a/Utilities/JITLLVM.cpp
 +++ b/Utilities/JITLLVM.cpp
 @@ -9,6 +9,9 @@
@@ -897,9 +897,9 @@ index 46a6c3ff6..adbfe2d52 100644
  #endif
  
  	{
-+		// PS4 (rpcs3, v03.15): flag_fast_codegen asks for LLVM's -O0 backend (FastISel and fast register
-+		// allocation) instead of Aggressive. It compiles much faster and the code runs slower. Used for
-+		// vsh.self (and by ppu-fast-codegen files) unless off.
++		// PS4 (rpcs3, v03.15, v03.18): flag_fast_codegen asks for LLVM's -O0 backend (FastISel and fast
++		// register allocation) instead of Aggressive. It compiles much faster and the code runs slower.
++		// v03.18: off by default again (vsh included); the ppu-fast-codegen files turn it on.
 +		const llvm::CodeGenOptLevel opt_level = (flags & jit_compiler::flag_fast_codegen) ? llvm::CodeGenOptLevel::None : llvm::CodeGenOptLevel::Aggressive;
 +
  		m_engine.reset(llvm::EngineBuilder(std::move(null_mod))
@@ -2792,7 +2792,7 @@ index eeda8bda2..bee218c33 100644
  	{
  		lock.unlock();
 diff --git a/rpcs3/Emu/Cell/PPUThread.cpp b/rpcs3/Emu/Cell/PPUThread.cpp
-index 6794294f5..ca7629d0c 100644
+index 6794294f5..9953ecef7 100644
 --- a/rpcs3/Emu/Cell/PPUThread.cpp
 +++ b/rpcs3/Emu/Cell/PPUThread.cpp
 @@ -1,4 +1,5 @@
@@ -2892,25 +2892,32 @@ index 6794294f5..ca7629d0c 100644
  
  	if (Emu.IsStopped())
  	{
-@@ -4887,9 +4934,108 @@ extern void ppu_initialize()
+@@ -4887,9 +4934,118 @@ extern void ppu_initialize()
  	}
  }
  
 +#ifdef __ORBIS__
-+// PS4 (rpcs3, v03.15): fast PPU code generation. LLVM's backend runs its Aggressive (-O3) pipeline for
++// PS4 (rpcs3, v03.15, v03.18): fast PPU code generation. LLVM's backend runs its Aggressive (-O3) pipeline for
 +// every translated block, and it took about 90% of the compile time of a vsh.self part on the console
-+// (about 20-40 s of 24-42 s for a 5,000-block part). LLVM's None (-O0) level (FastISel, fast register
-+// allocation) builds a test module about 3.5x faster on the build machine. It does the same work and the
-+// code runs slower. vsh.self and its modules use it by default; /data/rpcs3/no-ppu-fast-vsh.txt turns
-+// it off for vsh. /data/rpcs3/ppu-fast-codegen.txt turns it on for every title, and
++// (about 20-40 s of 24-42 s for a 5,000-block part; v03.14). LLVM's None (-O0) level (FastISel, fast
++// register allocation) builds a test module about 3.5x faster on the build machine. It does the same work
++// and the code runs slower. v03.15-v03.17 used it for vsh.self and its modules by default. v03.18: vsh
++// uses the normal (Aggressive) code generator again by default. The console's fast-codegen vsh objects
++// (explore_plugin: about 42 host instructions a block, 41% of them stack moves) run much slower than the
++// normal form, and that is the PPU code the XMB runs. /data/rpcs3/ppu-fast-codegen-vsh.txt turns fast
++// codegen back on for vsh (its v03.15-v03.17 objects keep loading as they are);
++// /data/rpcs3/no-ppu-fast-vsh.txt keeps vsh on the normal codegen (the default now).
++// /data/rpcs3/ppu-fast-codegen.txt turns fast codegen on for every title, and
 +// /data/rpcs3/ppu-fast-codegen-<title ID>.txt for one game. The files are read once at the first PPU
-+// compile; restart after adding or removing one. The cache name does not change: existing objects stay
-+// valid and keep loading, only newly compiled objects use the faster code generation.
++// compile; restart after adding or removing one. Optimized vsh objects get their own cache name (bit 32 of
++// the tag: "v8-kup27" with the three PPU switches on), so vsh compiles its loaded modules once more after
++// v03.18; fast vsh objects keep "v8-kup07". For titles the cache name does not change: existing objects
++// stay valid.
 +bool ps4_ppu_fast_codegen()
 +{
 +	static const bool s_on = fs::is_file(fs::get_config_dir() + "ppu-fast-codegen.txt") ||
 +		(!Emu.GetTitleID().empty() && fs::is_file(fs::get_config_dir() + "ppu-fast-codegen-" + Emu.GetTitleID() + ".txt")) ||
-+		(Emu.IsVsh() && !fs::is_file(fs::get_config_dir() + "no-ppu-fast-vsh.txt"));
++		(Emu.IsVsh() && fs::is_file(fs::get_config_dir() + "ppu-fast-codegen-vsh.txt") && !fs::is_file(fs::get_config_dir() + "no-ppu-fast-vsh.txt"));
 +	return s_on;
 +}
 +
@@ -2967,11 +2974,13 @@ index 6794294f5..ca7629d0c 100644
 +}
 +
 +// The cache name of a compiled part: "v8-kusa" as upstream (all three off), "v8-kuso" with ppu-o2 alone, else "v8-kup<bits>"
-+// Fast codegen (ps4_ppu_fast_codegen) is not in these bits: it changes compile time and run speed, not the
-+// result, so old and new objects share the name and remain valid.
++// Fast codegen (ps4_ppu_fast_codegen) is not in these bits for titles: it changes compile time and run speed, not the
++// result, so old and new objects share the name and remain valid. v03.18: bit 32 marks vsh with the normal (not fast)
++// code generator, so the fast-codegen vsh objects of v03.15-v03.17 ("v8-kup07") are not loaded by default and stay
++// valid for ppu-fast-codegen-vsh.txt.
 +static std::string ps4_ppu_cache_tag()
 +{
-+	const u32 bits = (ps4_ppu_live_on() ? 1 : 0) | (ps4_ppu_thin_checks() ? 2 : 0) | (ps4_ppu_vmaddfp_fast() ? 4 : 0) | (ps4_ppu_live_on() && ps4_ppu_live_poison() ? 8 : 0) | (ps4_ppu_o2() ? 16 : 0);
++	const u32 bits = (ps4_ppu_live_on() ? 1 : 0) | (ps4_ppu_thin_checks() ? 2 : 0) | (ps4_ppu_vmaddfp_fast() ? 4 : 0) | (ps4_ppu_live_on() && ps4_ppu_live_poison() ? 8 : 0) | (ps4_ppu_o2() ? 16 : 0) | (Emu.IsVsh() && !ps4_ppu_fast_codegen() ? 32 : 0);
 +
 +	if (bits == 0)
 +	{
@@ -2995,13 +3004,14 @@ index 6794294f5..ca7629d0c 100644
 +#ifdef __ORBIS__
 +	if (!check_only)
 +	{
-+		ps4_trace("ppu: initialize %s (%zu functions)%s", info.name.c_str(), info.get_funcs().size(), ps4_ppu_fast_codegen() ? " [fast codegen]" : "");
++		const bool fast = ps4_ppu_fast_codegen();
++		ps4_trace("ppu: initialize %s (%zu functions)%s", info.name.c_str(), info.get_funcs().size(), fast ? " [fast codegen]" : (Emu.IsVsh() ? " [optimized codegen]" : ""));
 +	}
 +#endif
  
  	struct log_guard
  	{
-@@ -5587,7 +5733,11 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5587,7 +5743,11 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  				settings += ppu_settings::daz_and_ftz;
  
  			// Write version, hash, CPU, settings
@@ -3013,7 +3023,7 @@ index 6794294f5..ca7629d0c 100644
  		}
  
  		if (cpu ? cpu->state.all_of(cpu_flag::exit) : Emu.IsStopped())
-@@ -5717,12 +5867,17 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5717,12 +5877,17 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  
  					// Keep allocating workload
  					const auto& [obj_name, part] = std::as_const(workload)[i];
@@ -3033,7 +3043,7 @@ index 6794294f5..ca7629d0c 100644
  						ppu_initialize2(jit2, part, cache_path, obj_name);
  					}
  
-@@ -5816,6 +5971,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5816,6 +5981,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		usz mod_index = umax;
  
  		ppu_log.notice("Loading %u modules", link_workload.size());
@@ -3053,7 +3063,7 @@ index 6794294f5..ca7629d0c 100644
  
  		for (const auto& [obj_name, is_compiled] : link_workload)
  		{
-@@ -5826,6 +5994,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5826,6 +6004,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  				break;
  			}
  
@@ -3063,7 +3073,7 @@ index 6794294f5..ca7629d0c 100644
  			if (!failed_to_load && !jits[mod_index / c_modules_per_jit]->add(cache_path + obj_name))
  			{
  				ppu_log.error("LLVM: Failed to load module %s", obj_name);
-@@ -6050,14 +6221,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6050,14 +6231,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  		pb.registerLoopAnalyses(lam);
  		pb.crossRegisterProxies(lam, fam, cgam, mam);
  
@@ -3091,7 +3101,7 @@ index 6794294f5..ca7629d0c 100644
  
  		// Translate functions
  		// Start with the lowest bound of the module, function list is sorted
-@@ -6084,6 +6268,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6084,6 +6278,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  				// Translate
  				if ([[maybe_unused]] const auto func = translator.Translate(mod_func))
  				{
@@ -3106,7 +3116,7 @@ index 6794294f5..ca7629d0c 100644
  #ifdef ARCH_X64 // TODO
  					// Run optimization passes
  					fpm.run(*func, fam);
-@@ -6097,6 +6289,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6097,6 +6299,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  			}
  		}
  
