@@ -2814,9 +2814,17 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     - `Air Paint` theme: 60.0 frames/s in the 20 five-second reports after the theme change (last at
       431.5 s), main_thread 31%, `rsx::thread` 7%, every SPU thread 2% or less
       (`SceQglLinesCellSpursKernel0` idle), PUTLLC 0/s, 49 draws a frame.
+    - `Classic` theme: in the same log, 38.0-41.2 frames/s from 757 s to the last report at 922.8 s (last
+      40.6 frames/s), main_thread 50-53%, `SceQglLinesCellSpursKernel0` 46-49%, `rsx::thread` 30-32%,
+      83-95 draws a frame (median), no thread saturated. The guest started SPU thread groups 204.9
+      times/s at 17.4 frames/s in the default theme (11.8 a frame) and 228.5 times/s at about 41
+      frames/s in Classic (5.6 a frame).
     - So the limit is the dynamic theme's 3D animation, which runs its line rendering in that SPU
-      kernel: the emulated SPU is too slow for it (17.4 frames/s against 60). Not a v03.17 regression;
-      the same theme is the limit of SPU emulation speed here. `Air Paint` (or another theme without
-      the 3D animation) keeps 60 frames/s at the menu.
+      kernel: the emulated SPU is too slow for it (17.4 frames/s against 60). Classic cuts that work
+      (SPU 49%, about 41 frames/s) but still does not reach 60. Not a v03.17 regression; the same
+      theme is the limit of SPU emulation speed here. `Air Paint` (or another theme without the 3D
+      animation) keeps 60 frames/s at the menu. The speed settings are already the fast ones (SPU
+      decoder Recompiler (LLVM), `SPU extra passes: on (LLVM O2 pipeline)`, XFloat Accuracy Relaxed) and
+      no SPU writer locks happen, so a setting cannot close the 17.4-to-60 gap.
     - One trace of a session also had about 2.5 minutes of 0 frames/s with main_thread 99% busy (trace
       105.7-241 s); the next trace is a new start about 13 s later. That stretch was not looked into.
