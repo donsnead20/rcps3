@@ -1217,11 +1217,20 @@ game; the hook's `cfg` could since v02.30 (it went well in inFamous on v02.78/79
   `spu-obj-<block size>-ps4-v1.alias` next to the objects (16 bytes of header, then pairs of 16-byte keys; emptied
   with the objects' file or past 2 MiB); a program whose key 1 is known and whose object is there is loaded at once:
   no passes, no verification, no second hash (`jit_compiler::ps4_obj_early`, `add_ps4_obj_ready`).
-  - Key 1 also covers what the passes are: the build (`ps4_build_tag()`: the package's version and when
-    `ps4_main.cpp` was compiled - its object is made anew for every package) and the passes in use (`spu-opt.txt`
-    adds some). So the first start after every update still runs the passes (and learns the pairs again), the ones
-    after it do not. The intrinsics are replaced before key 1 on purpose: that step registers helper functions with
-    the JIT by name, which a loaded object needs as much as a compiled one.
+  - Key 1 also covers what the code generator is: a tag in `SPULLVMRecompiler.cpp` (`s_ps4_spu_obj_tag`) and
+    the passes in use (up to v03.11 `spu-opt.txt` added some; from v03.12 the longer passes are on by default
+    and `no-spu-opt.txt` or `no-spu-opt-<title ID>.txt` turns them off). Up to v03.09 the tag was the package's version and build time
+    (`ps4_build_tag()`), so the first start after every update ran the passes again on all stored programs
+    (LittleBigPlanet 1, v03.09: 3,330 programs made anew; compiling ran from 16 to 181 s). Since v03.10 the tag is fixed
+    (v03.10 and v03.11 keep `03.09 Dec 19 2026 18:39:54`, v03.09's build tag: v03.10's trace shows the
+    pack loaded with no passes on 3,412 programs; v03.11 changes only the pass list in key 1, so only games
+    with an opt switch got new keys - LittleBigPlanet added new records to its pack and games without the
+    switch kept their keys and stored programs; v03.12 makes the longer pass list the default, so games
+    without an old opt switch get new keys while games with one keep theirs), so a host-only update reuses
+    the stored programs and key pairs; change the tag when the SPU translation or LLVM changes, and put a
+    pass change in the key's pass list. The intrinsics are
+    replaced before key 1 on purpose: that step registers helper functions with the JIT by name, which a loaded
+    object needs as much as a compiled one.
   - The `SPU objects:` line now says `N programs from disk (M of them before the IR passes; ...)`, has `transforms`
     apart from `IR passes` (until v02.82 one number) and `keys` for both hashes, and ends with `.. known before the
     passes`.
@@ -2454,3 +2463,206 @@ executable with the old driver is kept as `~/rpcs3-build/build/rpcs3-base0305` f
 - **File reads (`Emu/Cell/lv2/sys_fs.cpp`):** `lv2_file::op_read` and `op_write` share one 64 KiB bounce
   buffer per thread for guest pointers outside the fast path, instead of allocating and freeing a vector on
   every call.
+
+## LittleBigPlanet 1 on the console: loop detection off took gameplay from 5-11 to 20-21 frames/s (v03.09, 2026-12-19)
+
+The console (PS4 Pro, Boost Mode on, 2.08 GHz) runs LittleBigPlanet 1 (`NPUA80472`, `APP_VER=01.27`). The
+starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
+
+- v03.07 (`profile-guided+lto`): steady menus at 29.6-29.8 frames/s, then gameplay at 642-697 s: 8.6-25.0
+  frames/s (mostly 8-12), with five `SPU[...] jobmanagerCellSpursKernel` threads at 55-69% and
+  `SPU[0x0000200] audioCellSpursKernel` at 40-97%; `PPU main_thread` 14-33%, `rsx::thread` 11-26%.
+- v03.08 (`plain`): the configured build was plain, not profile-guided + ThinLTO. Gameplay at 150-166 s:
+  5.2-25.2 frames/s, `audioCellSpursKernel` 77-99% and the five job manager SPUs 20-65%.
+- The custom configs (`/data/rpcs3/custom_configs/config_NPUA80472.yml` and the other LBP serials) came from
+  the older port's automatic profile and set `SPU loop detection: true`. `docs` v02.87 measured the same
+  setting on Dead Space 3's SPU job/audio threads: 21.5 frames/s off, **8.76 on**. The SPU translator's
+  SPU_RdDec path yields or sleeps 50 us when the setting is on; the LBP job manager polls the timer.
+- The four LBP custom configs were backed up (`.bak-20261219-183055`) and changed to `SPU loop detection:
+  false`; `SPU XFloat Accuracy: Relaxed` was added as well, so the installed v03.07 (which does not have
+  the v18 global default) also runs Relaxed if used. The LBP database entries now set `SPU loop detection:
+  false` too (`scripts/make-config-db.py`), so a fresh install does not get it from a global config.
+- The console's `patch_config.yml` enabled three `Disable SPU MLAA - Multiple titles` patches, but none of
+  their three SPU hashes matches any of NPUA80472's 42 loaded SPU programs, and the community PPU patches
+  are for APP_VER 01.30, not this game's 01.27: no game patch applied on this console.
+- The next console run was still **v03.08** (`build: plain`; the trace's config dump has `SPU loop detection:
+  false`, `SPU XFloat Accuracy: Relaxed`). Menus held 29.8-30 frames/s; 64-158 s had one draw a frame with
+  `audioCellSpursKernel` at 99% (6.4-14 frames/s; likely a load/transition, its cause is not measured); gameplay 160-228 s held 19.0-21.3
+  frames/s (mostly 20.2-20.8), up from 5-11. At 20.2-20.8: the five `jobmanagerCellSpursKernel` threads are
+  59-65% each, `main_thread` 39-42%, `audioCellSpursKernel` 37-45%, `rsx::thread` 25-28%; `gpu waits` 14 ms
+  a frame (28%), 40 downloads before a target change and 102 read faults a second, five extra submits a frame.
+  So loop detection removed the stall. Gameplay now sits near the 33.3 ms budget of 30 frames/s; the steady
+  20.0-20.8 frames/s matches the 60 Hz / 3 (50 ms) vsync step, though 5 s averages do not prove the
+  per-frame cause. The 64-158 s stretch is still far below 30 frames/s and is not explained.
+- v03.09 is built with `-DPS4_LTO=thin` (plain + ThinLTO; no profile was available on this machine):
+  `PS4_PGO=` `PS4_LTO=thin`, executable 128,258,440 bytes, package `rpcs3-v03.09.pkg` 119,537,664 bytes,
+  md5 `aace34d379ba5a888d7421c6341f868d`, uploaded to `/data/pkg` (read back, md5 the same). `check-eboot.sh`
+  passed. The console had not installed it when this was written; the next run used it (below).
+- For the next start the console has `/data/rpcs3/spu-opt-NPUA80472.txt` (empty: extra SPU LLVM passes;
+  v03.09 ran InstCombine, GVN, SimplifyCFG, ADCE - TTT2's SPU load fell 10-15%, DMC4 crashed with the
+  global file in v01.86 - and v03.11 runs the longer pipeline below) and `Resolution Scale: 100` in
+  `config_NPUA80472.yml` (internal 1280x720 instead of 1920x1080;
+  backup `config_NPUA80472.yml.bak-20261219-194956`). The SPU passes are chosen when a program is compiled
+  and their switch is read once per process, so RPCS3 must be restarted (installing v03.09 does that).
+  Remove the switch file if the game crashes or stops with `Verification failed`. The next trace must show
+  `build: plain+lto`, the new SPU cache compile and the frame rate.
+- **v03.09 on the console** (trace in `/home/bear5/rpcs3-debug/v0311/`): `build: plain+lto`, the SPU
+  switch file read, menus 29.8-30 frames/s. The switch changed the pass suffix in key 1, so the first start
+  made all 3,330 startup programs anew: `SPU objects: 0 programs from disk (...), 3330 generated ... |
+  thread time: ... IR passes 198.5, ... code generation 785.7 | file 40.6 MiB, 7644 programs, 10104 known
+  before the passes` at 181.3 s: the pack opened at 16.4 s, so compiling took 164.9 s. The previous start
+  (v03.08, 3,216 programs from disk) had its pack loaded at 41.5 s. After the run the pack holds 7,644
+  programs (42.9 MiB) and the alias 10,213 key pairs (326,832 bytes).
+- Gameplay 185-396 s: **20.8-24 frames/s (mostly 21-22)**, with five `jobmanagerCellSpursKernel` threads at
+  62-65%, `audioCellSpursKernel` 47-60%, `main_thread` 44-45%, `rsx::thread` 33-34% and `RSX Recorder` 10%.
+  At 21-22 frames/s: 349 draws a frame, 8 MB of vertex data, 6.2 submits a frame (130/s, 1.4-1.6 ms each),
+  `gpu waits` 7-8 ms a frame (15-17%), read faults 100-110/s on two 128x72 format 0x85 render targets
+  (`0x3560c000+0x9000`, `0x35600000+0x9000`), the faulting threads waited 210-350 ms/s (about 2.4 ms a
+  fault), 40-60 `downloads before a target change`/s, and `sync: faults` 360-420/s at ~630 us (230-266 ms/s).
+  RSX thread per frame: setup 2.1 ms, vertex upload 3.6, texture upload 1.6-2.4, draw 0.2, flip 1.0. The
+  frame is not GPU-wait bound and about 4.6 of 7 cores are busy; the remaining limit is not measured.
+- At 280 s, while new blocks were compiled during play, `SPUW.1`/`SPUW.2` were 73-92% busy and the frame
+  rate fell to 18.0. 405-500 s was a Bink video at 0-6 frames/s with `audioCellSpursKernel` at 99%; menus
+  resumed at 30 frames/s at 501-521 s.
+- **v03.10** (built 2026-12-19, not yet installed or measured on the console): built with `-DPS4_LTO=thin`
+  (plain + ThinLTO, `PS4_PGO=`), executable 128,258,184 bytes, package `rpcs3-v03.10.pkg` 119,537,664 bytes,
+  md5 `5fc0fb3867e816775befb3131c1122fa`; `check-eboot.sh` passed and `tools/push_pkg.py` uploaded it to
+  `/data/pkg/rpcs3-v03.10.pkg` (read back, md5 the same). The ELF carries the exact fixed tag string
+  `03.09 Dec 19 2026 18:39:54`. Its effect on the console has not been measured.
+  - `s_ps4_spu_obj_tag` in `SPULLVMRecompiler.cpp` replaces `ps4_build_tag()` in SPU key 1 and is the exact
+    v03.09 tag (`03.09 Dec 19 2026 18:39:54`), so v03.10 finds the v03.09 pack and alias: the first start
+    should load the stored programs before the IR passes instead of compiling for 165 s. Bump the tag when
+    SPU translation, its LLVM passes or LLVM change.
+  - Runtime SPU compile workers (`SPUW.` threads, `SPUCommonRecompiler.cpp`) get `thread_ctrl::scoped_priority(-1)`
+    (priority 767 on the PS4): they run on free cores and no longer compete with the job managers, emulation
+    and graphics threads while a new level's blocks compile.
+  - LittleBigPlanet 1, 2 and 3 get `MSAA: Disabled` in the database entries (`scripts/make-config-db.py`,
+    `LBP_VIDEO`) and in the four console custom configs (backups `.bak-20261219-204007`), removing the 2x
+    MSAA fill cost; the internal picture stays 1280x720 on the 1920x1080 screen.
+  - `Set DAZ and FTZ` and `PPU Vector NaN Handling: false` were not added to LittleBigPlanet: they are in
+    the PPU cache's settings hash (v8-kup07), so every PPU module would compile again for about 3.5% of PPU
+    time (under 2% of total CPU).
+- **v03.10 on the console** (trace copied to `/home/bear5/rpcs3-debug/v0312/`): the stored SPU programs were
+  found. The pack opened at 48.6 s; at 69.1 s the `SPU objects:` report said `3419 programs from disk (3412
+  before the IR passes), 20 generated`, with thread time building IR 66.6 s, IR passes 4.4 s (v03.09: 198.5 s)
+  and code generation 8.8 s (v03.09: 785.7 s); there was no startup recompile. Runtime compile workers
+  `SPUW.1/2` ran at 13-40% from 225.8 to 280.9 s while the story level's new blocks compiled (v03.09:
+  73-92%). Menus ran 29-30 frames/s (185-190 s). 90-220 s held Bink video and loading at 0-11 frames/s
+  (audio SPU 99%) with 30-45 frames/s stretches (a scene at 205-225 s, 560-596 draws a frame, ran 43-45
+  frames/s). The story level from 225.7 to 339 s had 26.6 frames/s at 225.8 s, a dip to **9.8 at 250.9 s**
+  while the compile workers ran at 40/39% (824 draws that frame), and **15.8-18.4 frames/s** in its steady
+  parts:
+  - 230.8-245.9 s: 17.2-18.4 frames/s, 393-604 draws a frame, setup 2.3-3.5 ms, vertex upload 4.4-5.5,
+    begin 0.5-3.6; five `jobmanagerCellSpursKernel` threads at 65-71% each, `audioCellSpursKernel` 63-81%.
+  - 250.9-280.9 s: 15.8-17.6 frames/s (825-834 draws at 250.9-255.9 s), setup 3.5-4.6 ms, vertex upload
+    5.2-6.1, begin 3.8-6.6; job managers 55-64% (250.9 s: 34-78%), audio SPU 63-97%, `SPUW.1/2` 13-40%.
+  - 285.9-336.1 s (steady): **15.8-18.4 frames/s (mostly 17-18)**, draws a frame median 427-761 (min 411,
+    max 796), 7.0-7.3 submits a frame (595-732 us each), setup 2.7-4.2 ms, vertex upload 4.4-6.0, texture
+    upload 2.4-3.1, begin 2.7-5.4, draw 0.25-0.39, flip 0.7-1.3; job managers 62-64%, audio SPU 84-99%
+    (often 99%), `main_thread` 40-43%, `rsx::thread` 31-45%, `RSX Recorder` 10-12%; read faults 78-90 a
+    second on the two 128x72 0x85 targets (faulting threads waited 88-126 ms/s), `sync: faults` 305-359 a
+    second (104-149 ms/s), `gpu waits` 2-3 ms a frame (3-5%).
+  Whole level: read-fault waits 79-219 ms/s and `sync: faults` 266-359/s (208-236 ms/s at 235-246 s). The
+  frame was not GPU bound: the SPU threads (about 4 of 7 cores) and the CPU as a whole limited it. In the
+  43-45 frames/s scene the job managers were at 48-51% and the audio SPU at 51-98%, so the story level's
+  SPU work per frame was about three times higher.
+- **v03.11** (built and uploaded 2026-12-19, not yet measured on the console): the SPU optimizer switch
+  (`spu-opt-<title ID>.txt`, present for NPUA80472, or the global `spu-opt.txt`) now runs a longer LLVM
+  pipeline on SPU code (v03.09: InstCombine, GVN, SimplifyCFG, ADCE): InstCombine, SimplifyCFG, EarlyCSE,
+  GVN, SCCP, JumpThreading, CorrelatedValuePropagation, InstCombine, Reassociate, BDCE, DSE, SimplifyCFG,
+  ADCE. Only the pass string in key 1 changed; `s_ps4_spu_obj_tag` stays `"03.09 Dec 19 2026 18:39:54"`,
+  because the key already holds the pass list. The pack file is per game and its header (LLVM version, CPU,
+  epoch) did not change, so LittleBigPlanet's first v03.11 start compiles its SPU programs again and adds
+  new records to the existing pack next to the old ones; games without an opt switch keep their keys and
+  stored programs. On the console only `/data/rpcs3/spu-opt-NPUA80472.txt` exists; TTT2's global switch
+  recommendation would get the longer pipeline too, not measured there. v03.09's start compiled 3,330
+  programs in 165 s; this pipeline takes longer in its IR passes; later starts reuse the new records.
+  Before the package was uploaded, the console's v03.10 pack and alias (43,530,214 and 331,088 bytes) were
+  renamed to `spu-obj-mega-ps4-v1.pack.bak-v0310` and `spu-obj-mega-ps4-v1.alias.bak-v0310`; restore those
+  names and install v03.10 to get its warm cache back. Built with `-DPS4_LTO=thin` (plain + ThinLTO),
+  executable 128,259,432 bytes, package `rpcs3-v03.11.pkg` 119,537,664 bytes, md5
+  `a9a867aec8e79f197fcbdbbf417b75e7`; `check-eboot.sh` passed, `tools/push_pkg.py` uploaded
+  `/data/pkg/rpcs3-v03.11.pkg` to the console and the read-back md5 was the same. The executable contains
+  the old tag and the new pass list. Its effect on the console has not been measured.
+- **v03.12** (built and uploaded 2026-12-19, not yet measured on the console): a general speed-up for
+  every game. The longer SPU optimizer pipeline of v03.11 (InstCombine, SimplifyCFG, EarlyCSE, GVN, SCCP,
+  JumpThreading, CorrelatedValuePropagation, InstCombine, Reassociate, BDCE, DSE, SimplifyCFG, ADCE, on
+  top of the four upstream passes) now runs for every game, not only when `spu-opt.txt` or
+  `spu-opt-<title ID>.txt` exists. The old `spu-opt` files are ignored. An empty
+  `/data/rpcs3/no-spu-opt.txt` turns the passes off for all games; `/data/rpcs3/no-spu-opt-<title ID>.txt`
+  turns them off for one game. Like the old switch, the off files are read once when the first SPU program
+  is compiled: restart RPCS3 after adding or removing one. The trace prints one line when it is read:
+  `SPU extra passes: on ...` or `SPU extra passes: off (no-spu-opt.txt)` / `off (no-spu-opt-<title ID>.txt)`.
+  This gives games an easy way back if the passes expose a compiler problem (DMC4 crashed with the earlier
+  global switch in v01.86).
+  The SPU cache tag stays `03.09 Dec 19 2026 18:39:54`; the pass list in key 1 changed for games that had
+  no opt switch, so each of them compiles its SPU programs once more at its first start and then reuses
+  them. LittleBigPlanet 1 already had `/data/rpcs3/spu-opt-NPUA80472.txt`, so its key and stored v03.11
+  SPU programs stay valid. Before v03.12 the pass list was measured only as an optional switch: the v01.86
+  and v03.09 lists cut Tekken Tag Tournament 2's SPU load by 10-15%; the v03.12 list has not been measured
+  on another game. Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build),
+  executable 128,259,888 bytes, package `rpcs3-v03.12.pkg` 119,537,664 bytes, md5
+  `b4c2c8792fb8081e8876ba3266753b29`; `check-eboot.sh` passed, `tools/push_pkg.py` uploaded
+  `/data/pkg/rpcs3-v03.12.pkg` with `--keep-old` to the console and the read-back md5 was the same. Its
+  effect on the console has not been measured.
+- **v03.13** (built and uploaded 2026-12-20, not yet measured on the console): a general speed-up for
+  every game. The extra SPU optimizer pipeline is now LLVM's standard O2 function simplification
+  pipeline (`PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel::O2,
+  ThinOrFullLTOPhase::None)`) instead of the hand-written v03.11/v03.12 list. It adds loop rotation,
+  loop instruction simplification and CFG cleanup, LICM before and after rotation, induction variable
+  simplification, full unroll of small loops, `AggressiveInstCombine`, tail call elimination,
+  `MemCpyOpt`, `VectorCombine` and the rest of LLVM's O2 cleanup order, and keeps GVN, SCCP,
+  JumpThreading, CorrelatedValuePropagation, InstCombine, Reassociate, BDCE, DSE, ADCE and SimplifyCFG.
+  The off files (`no-spu-opt.txt`, `no-spu-opt-<title ID>.txt`) now select only the upstream baseline
+  passes; the trace prints `SPU extra passes: on (LLVM O2 pipeline; ...)`.
+  Key 1's pass list is now `LLVM-O2` (the off files keep the upstream baseline list) while the cache
+  tag stays `03.09 Dec 19 2026 18:39:54`, so every game that does not have an off file, including
+  LittleBigPlanet 1, compiles its SPU programs once more at its first start and then reuses them; that
+  first start may take longer, as the O2 pipeline also runs loop passes and unrolls small loops. Adding
+  an off file changes key 1 again and may compile the game's SPU programs once more. Before upload, the
+  console's current LBP pack and alias were renamed to `spu-obj-mega-ps4-v1.pack.bak-v0312` (17,139,863
+  bytes) and `.alias.bak-v0312` (117,968 bytes); the older `.bak-v0310` files are unchanged. Built with
+  `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable 128,258,240
+  bytes, package `rpcs3-v03.13.pkg` 119,537,664 bytes, md5
+  `37059c4e6f8099e71cc8c1d8c1106aef`; `check-eboot.sh` passed, the executable has the old tag and
+  `LLVM-O2`, `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.13.pkg` with `--keep-old` to the
+  console and the read-back md5 was the same. The O2 pipeline's effect on the console has not been
+  measured.
+- **v03.14** (built and uploaded 2026-12-20): faster SPU cache loading and building on hard disks.
+  The `spu-obj-<block size>-ps4-v1.pack` store (SPUHLE.cpp) keeps packs up to 64 MiB in memory (the
+  limit is 64 MiB to keep free memory on a base PS4):
+  - At open the whole pack is read once with one sequential read and its record headers are parsed
+    from memory, instead of 3,500+ seek + read calls. A lookup copies the packed object from memory
+    instead of reading it at a random position on the disk. Packs larger than 64 MiB use the old
+    positioned reads and writes; a pack that grows past 64 MiB flushes and switches to them.
+  - New records collect in memory and are written sequentially in 512 KiB blocks; the key 1 -> key 2
+    alias pairs collect and are written in 64 KiB blocks instead of one seek + write for every program.
+    The pack is flushed before the `SPU objects:` report, before a rewrite, before another game's
+    pack is opened, when emulation stops (`ps4_spu_obj_flush`, called from `spu_cache::~spu_cache` and
+    `ps4_main.cpp`'s `try_to_quit`), and at process exit. A rewrite (drop of unused programs) copies
+    from memory and writes in 1 MiB blocks.
+  - The SPU block cache file (`spu-<block size>-v1-tane.dat`) is read in 1 MiB sequential blocks and
+    each record is parsed while the blocks arrive, instead of one seek + read per record and object.
+    It does not hold the whole file in memory next to the parsed programs.
+  - The `SPU objects:` trace line ends with `pack in memory` or `pack on disk`.
+  - No cache key changes: `s_ps4_spu_obj_tag` stays `03.09 Dec 19 2026 18:39:54`, key 1 is still
+    `LLVM-O2`, and the code generator epoch is unchanged, so v03.14 reuses the v03.13 pack and alias.
+    LittleBigPlanet 1's first v03.14 start loads its stored programs instead of recompiling them
+    (3543 loaded, 6 new ones compiled). Existing backups `.bak-v0310` and `.bak-v0312` are kept.
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,258,728 bytes, package `rpcs3-v03.14.pkg` 119,537,664 bytes, md5
+    `988ec96f895ffb46e94638dc247118fd`; `check-eboot.sh` passed, the executable has the fixed tag
+    `03.09 Dec 19 2026 18:39:54`, `LLVM-O2` and the new `pack %s` trace format; `tools/push_pkg.py`
+    uploaded `/data/pkg/rpcs3-v03.14.pkg` with `--keep-old` to the console and the read-back md5 was
+    the same. The console's v03.13 pack and alias were not renamed.
+  - Measured on the console (LittleBigPlanet 1, 2026-12-20, this plain + ThinLTO package):
+    `boot-trace.log` has `rpcs3 03.14 starting` at 0.076 s; the pack opened at 16.636 s (`3549
+    programs, 15 MiB`); the `SPU objects:` line at 37.079 s is `3543 programs from disk (3534 of them
+    before the IR passes; 15.3 MiB read, 54.9 MiB of objects), 6 generated (6 kept, 0.1 MiB written)
+    | thread time: ... building the IR 66.0 s, transforms 2.7, IR passes 5.8, verification 0.1, keys
+    15.9, code generation 3.4, loading stored objects 15.6, linking 0.5 | file 15.6 MiB, 3555
+    programs, 3564 known before the passes, pack in memory`. The fresh v03.13 build's report was at
+    216.503 s (0 loaded, 3546 generated), so the report came about 180 s earlier; 3543 programs came
+    from the v03.13 pack and only 6 were compiled. The game later ran at 30.0 frames/s in the sampled
+    scene. This confirms the disk path; a fresh build that must compile all programs is still limited
+    by LLVM CPU work, which v03.14 does not change.

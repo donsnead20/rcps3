@@ -135,6 +135,62 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   `/data/rpcs3/db-xfloat-accurate-<TITLE ID>.txt`. Without the title ID they apply to every game. These
   files change the database config; a game with a custom config sets `SPU XFloat Accuracy` in its own
   file instead.
+- **Full LLVM O2 SPU compiler pipeline** (PS4 defaults v03.13). The SPU compiler runs LLVM's standard
+  O2 function simplification pipeline on each SPU program: loop rotation and cleanup, LICM twice,
+  induction variable simplification, full unroll of small loops, GVN, InstCombine, AggressiveInstCombine,
+  tail call elimination, reassociation, SCCP, jump threading, correlated value propagation, DSE, ADCE and
+  more. This replaces the shorter hand-written list of v03.11/v03.12. The v03.09 pass list cut Tekken Tag
+  Tournament 2's SPU load by 10-15%; the O2 pipeline has not yet been measured on the console. A game
+  that crashes or stops with `Verification failed` can turn the passes off with an empty
+  `/data/rpcs3/no-spu-opt-<TITLE ID>.txt` (all games: `/data/rpcs3/no-spu-opt.txt`); restart RPCS3 after
+  adding or removing it. The old `spu-opt*.txt` files are no longer needed. The cache tag stays
+  `03.09 Dec 19 2026 18:39:54`; the pass list in key 1 changed for every game, so each game compiles its
+  SPU code once more at its first start after v03.13 (and may take longer than before, since the O2
+  pipeline also runs loop passes and unrolls small loops) and reuses it later. With an off file the key
+  goes back to the upstream baseline passes, so that game compiles again once if its baseline records
+  are not in the pack.
+- **SPU loop detection is off for LittleBigPlanet 1, 2 and 3**, and off by default. It yields SPU
+  threads that poll the timer: Dead Space 3's title scene was 8.76 frames/s with it on against 21.5 with
+  it off (docs/hook.md v02.87). On the console, LittleBigPlanet 1 went from 5-11 frames/s to 21-22
+  frames/s with the setting off (v03.09, 100% resolution). A custom config replaces the
+  database entry, so make sure `/data/rpcs3/custom_configs/config_<TITLE ID>.yml` does not set `SPU loop
+  detection: true`. The LittleBigPlanet profile also turns **MSAA off** (`Video: MSAA: Disabled`), since
+  the games otherwise draw with 2x MSAA. On the console, the LittleBigPlanet 1 custom config also sets
+  `Resolution Scale: 100`; the extra SPU passes are now on for every game (v03.12, and from v03.13 as
+  LLVM's O2 pipeline), so the old `spu-opt-NPUA80472.txt` switch file is no longer needed. The v03.10 console trace showed the story
+  level at 15.8-18.4 frames/s
+  (mostly 17-18 in the steady part, with a dip to 9.8 while new SPU blocks compiled), limited by SPU work:
+  five job managers and the audio SPU took about 4 of 7 cores, and GPU
+  waits were only 3-5%. v03.11 added more LLVM passes to the SPU optimizer (SCCP, JumpThreading,
+  correlated value propagation, a second InstCombine, Reassociation, BDCE and a second DSE/CFG round);
+  v03.12 makes this longer pipeline the default for every game, with `no-spu-opt.txt` or
+  `no-spu-opt-<TITLE ID>.txt` to turn it off; v03.13 replaces that list with LLVM's full O2 function
+  pipeline, so every game (LittleBigPlanet 1 included) compiles its SPU code once more at its first start
+  after v03.13. The cache tag stays `03.09 Dec 19 2026 18:39:54`. The
+  older packs and aliases on the console are kept as `.bak-v0310` and `.bak-v0312`. Neither the off switch nor the custom
+  settings are in the packaged database; see docs/hook.md for the measurements.
+- **Stored SPU code survives updates** (v03.10): the key for stored SPU programs no longer holds the
+  package version and build time, so installing a new version reuses the existing SPU pack and does not
+  compile the game's SPU code again. Runtime SPU compile workers also run at the lowest priority, so a
+  level's new code compiles on free cores without taking time from the emulation and graphics threads.
+  v03.10's trace confirmed the reuse (3,419 programs loaded, no passes) and workers at 33-40%. Change the
+  tag in `SPULLVMRecompiler.cpp` only when the SPU translation or LLVM changes; a pass change belongs in
+  key 1's pass list (v03.11 added passes there and kept the tag, so only opt-enabled games like
+  LittleBigPlanet get new keys).
+- **SPU code pack for hard disks** (v03.14): the stored SPU program pack (up to 64 MiB) is read once
+  into memory in one sequential read when it opens, and its headers are parsed there. Objects read from
+  memory instead of thousands of separate disk reads at different positions. New objects are collected
+  in memory and written in 512 KiB sequential blocks (the key 1 -> key 2 list in 64 KiB blocks), and a
+  rewrite of the pack writes 1 MiB blocks. This removes the many small seeks and writes that are slow on
+  a hard disk. Pending records and alias pairs are also written when a game stops. The game's SPU block
+  cache file (`spu-<block size>-v1-tane.dat`) is read in 1 MiB sequential blocks and parsed while it is
+  read, instead of many small positioned reads. The cache tag and key 1 pass list do not change, so
+  v03.14 reuses the packs made by v03.13 (LittleBigPlanet 1 loads its stored programs without
+  recompiling them; its first v03.14 start compiled 6 new ones). The
+  `SPU objects:` trace line ends with `pack in memory` or `pack on disk`. On the console, the first
+  v03.14 start of LittleBigPlanet 1 loaded 3543 programs from the v03.13 pack, compiled 6 new ones,
+  and printed the `SPU objects:` report at 37.1 s instead of 216.5 s for the fresh v03.13 build
+  (docs/hook.md v03.14).
 - **SPU wake waits** (`spu-wake-seq`) are on by default. A thread that wrote a signal to wake an SPU
   thread waits microseconds instead of up to 500 us (docs/hook.md v02.94: Sonic the Hedgehog's main
   thread 93-94% -> 65% busy, its waits 212 -> 11 us). Create an empty file
@@ -149,10 +205,18 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   [`assets/patches/patch_config.yml`](assets/patches/patch_config.yml) to `/data/rpcs3/patch_config.yml`.
   Turn a patch off by setting its `Enabled` line to `false`.
 
-The new defaults and cache changes have not been measured on a PS4 in this build yet. After this update,
-a game whose xfloat setting changes compiles its SPU code once more and converts its old gzip PPU caches
-to zstd on the first load, so its first start takes longer; games whose database or custom config already
-sets Relaxed, Approximate or Accurate keep their SPU cache. Later starts use the new caches.
+The v03.10 defaults and SPU workers were measured on a PS4 with LittleBigPlanet 1 (docs/hook.md). The
+v03.13 SPU pass list (part of key 1) changed for every game, so LittleBigPlanet 1 and all other games
+compile their SPU code once more at their first start after v03.13 and reuse it later (the console's
+older packs are kept as `spu-obj-mega-ps4-v1.pack.bak-v0310` and `.bak-v0312`). v03.14 keeps the tag and
+key 1 pass list, so it loads the v03.13 pack without recompiling the stored programs (its first
+v03.14 start compiled 6 new ones); its pack changes only the disk access (console start report:
+37.1 s against 216.5 s for the fresh v03.13 build, docs/hook.md v03.14). Add
+`no-spu-opt-<TITLE ID>.txt` to use only the upstream passes if the O2 pipeline causes a problem; that
+changes key 1 again and may compile the game's SPU code once more. A game
+whose xfloat setting changes compiles its SPU code once more and converts its old gzip PPU caches to zstd
+on the first load, so its first start takes longer; games whose database or custom config already sets
+Relaxed, Approximate or Accurate keep their SPU cache.
 
 ## Your files
 

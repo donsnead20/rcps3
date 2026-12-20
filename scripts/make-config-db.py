@@ -18,6 +18,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # - SPU XFloat Accuracy Relaxed: no zero/non-finite masks around SPU float code (base PS4, Dead Space 3's
 #   SPU-bound audio threads: +28%). If a title misbehaves, an empty /data/rpcs3/db-xfloat-approximate-
 #   <TITLE ID>.txt leaves the xfloat line out (Approximate is used); a custom config replaces the entry.
+# - SPU loop detection off: on Dead Space 3 the SPU job/audio threads poll the decrementer; yielding them
+#   cut its title scene from 21.5 to 8.76 frames/s. The console's old LBP custom configs had it on and
+#   dropped to 5-11 frames/s with jobmanagerCellSpurs threads at 60-99%; the LBP entries force it off
+#   even when the global config has it on (a custom config still replaces the entry).
+# - MSAA Disabled: LittleBigPlanet 1, 2 and 3 draw with 2x MSAA (RPCS3's database says Auto for several
+#   serials); disabling it removes the doubled fill work in busy levels, on a 1080p screen with a
+#   1280x720 internal picture. Every serial's own MSAA line is replaced so a fresh entry gets it too.
 LBP_SERIALS = (
     # LittleBigPlanet 1.30
     "BCES00141 BCES00611 BCUS98148 BCUS98208 BCJS30018 BCAS20058 BCAS20078 NPEA00241 NPUA80472 NPJA00052 "
@@ -28,23 +35,34 @@ LBP_SERIALS = (
     "BCES01663 BCES02068 BCUS81138 BCUS98362 BCAS20322 NPEA00515 NPUA81116 NPHA80277"
 ).split()
 
-LBP_CORE = (("SPU Block Size", "Mega"), ("SPU XFloat Accuracy", "Relaxed"))
+LBP_CORE = (("SPU Block Size", "Mega"), ("SPU XFloat Accuracy", "Relaxed"), ("SPU loop detection", "false"))
+LBP_VIDEO = (("MSAA", "Disabled"),)
 
 
-def add_core_settings(config, settings):
-    """Adds missing keys to the Core: block of a per-game YAML config (creates the block if needed)."""
+def set_settings(config, block, settings):
+    """Sets key/value lines in a block of a per-game YAML config (creates the block if needed)."""
+    header = block.rstrip(":") + ":"
     lines = config.splitlines() if config else []
-    if "Core:" in lines:
-        start = lines.index("Core:")
+    if header in lines:
+        start = lines.index(header)
         end = start + 1
         while end < len(lines) and (not lines[end].strip() or lines[end].startswith(" ")):
             end += 1
     else:
-        lines.append("Core:")
+        lines.append(header)
         start = len(lines) - 1
         end = len(lines)
-    have = {line.strip().split(":", 1)[0] for line in lines[start + 1:end]}
-    lines[end:end] = ["  %s: %s" % (key, value) for key, value in settings if key not in have]
+    found = {}
+    for i in range(start + 1, end):
+        if lines[i].startswith("  ") and not lines[i].startswith("   "):
+            found.setdefault(lines[i].strip().split(":", 1)[0], i)
+    for key, value in settings:
+        line = "  %s: %s" % (key, value)
+        if key in found:
+            lines[found[key]] = line
+        else:
+            lines.insert(end, line)
+            end += 1
     return "\n".join(lines)
 
 
@@ -60,7 +78,8 @@ games = data["games"]
 for serial in LBP_SERIALS:
     entry = games.setdefault(serial, {})
     config = entry.get("config", "").replace("\r\n", "\n").strip("\n")
-    entry["config"] = add_core_settings(config, LBP_CORE)
+    config = set_settings(config, "Video", LBP_VIDEO)
+    entry["config"] = set_settings(config, "Core", LBP_CORE)
 
 out = os.path.join(HERE, "..", "assets", "config_database.txt")
 os.makedirs(os.path.dirname(out), exist_ok=True)

@@ -31,6 +31,13 @@ TOOLS=()
 if [ "$LTO" = thin ]; then
     TOOLS=(-DCMAKE_LINKER=/usr/bin/ld.lld-21 -DCMAKE_AR=/usr/bin/llvm-ar-21 -DCMAKE_RANLIB=/usr/bin/llvm-ranlib-21)
 fi
+# RPCS3 has no C++20 modules. PacBrew's toolchain names LLVM 12's clang-scan-deps, which cannot parse
+# clang 21's dependency format and stops configure in Abseil/protobuf; switch scanning off and use the
+# LLVM 21 scanner (the ~/.local/bin/clang-scan-deps-21 wrapper, with its library path) when it exists.
+SCAN=(-DCMAKE_CXX_SCAN_FOR_MODULES=OFF)
+if command -v clang-scan-deps-21 >/dev/null 2>&1; then
+    SCAN+=("-DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=$(command -v clang-scan-deps-21)")
+fi
 # A build folder remembers its linker and archiver outside the cache (CMakeFiles/<version>/CMake*Compiler.cmake),
 # and that wins over -D: when they change, the folder is configured from scratch (its objects are rebuilt anyway).
 if [ -f "$BUILD/CMakeCache.txt" ]; then
@@ -49,4 +56,4 @@ ps4_cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DPS4_MESA_BUILD="$PS4_BUILD_ROOT/build/mesa" \
     -DLLVM_DIR="$SYSROOT/llvm/lib/cmake/llvm" \
     -DZLIB_ROOT="$SYSROOT" -DCURL_DIR="$SYSROOT/lib/cmake/CURL" \
-    "${TOOLS[@]}" "$@"
+    "${TOOLS[@]}" "${SCAN[@]}" "$@"

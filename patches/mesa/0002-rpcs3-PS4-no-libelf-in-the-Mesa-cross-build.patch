@@ -1,0 +1,29 @@
+From 3b0284d6068678da1fdcb2a70f21f67804f8342b Mon Sep 17 00:00:00 2001
+From: rpcs3 <rpcs3@localhost>
+Date: Sat, 19 Dec 2026 16:57:27 -0500
+Subject: [PATCH] rpcs3: PS4: keep the host's libelf out of the cross build (no
+ ac_rtld.c / USE_LIBELF)
+
+---
+ meson.build | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/meson.build b/meson.build
+index 2a78cf3..ac12dab 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1990,7 +1990,10 @@ if host_machine.system() == 'windows'
+ endif
+ 
+ dep_elf = dependency('libelf', required : false)
+-if not with_platform_windows and not dep_elf.found()
++# PS4: the cross build has no libelf, and cc.find_library() would pick up the host's
++# libelf.so (the PS4 linker searches /usr/lib). ACO's shader binaries are legacy type;
++# only the LLVM backend's RTLD binaries use ac_rtld.c.
++if not with_platform_windows and not dep_elf.found() and not is_ps4
+   dep_elf = cc.find_library('elf', required : false)
+ endif
+ if dep_elf.found()
+-- 
+2.56.1
+

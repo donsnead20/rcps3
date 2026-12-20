@@ -1,5 +1,5 @@
 diff --git a/3rdparty/CMakeLists.txt b/3rdparty/CMakeLists.txt
-index b25afb8..9d2d525 100644
+index b25afb883..9d2d525c3 100644
 --- a/3rdparty/CMakeLists.txt
 +++ b/3rdparty/CMakeLists.txt
 @@ -97,7 +97,7 @@ add_subdirectory(yaml-cpp)
@@ -59,7 +59,7 @@ index b25afb8..9d2d525 100644
  	target_link_libraries(3rdparty_glew INTERFACE GLEW::GLEW)
  endif()
 diff --git a/3rdparty/hidapi/CMakeLists.txt b/3rdparty/hidapi/CMakeLists.txt
-index cdaac85..6c7ce2d 100644
+index cdaac856b..6c7ce2dda 100644
 --- a/3rdparty/hidapi/CMakeLists.txt
 +++ b/3rdparty/hidapi/CMakeLists.txt
 @@ -1,5 +1,8 @@
@@ -73,7 +73,7 @@ index cdaac85..6c7ce2d 100644
  	pkg_check_modules(hidapi-hidraw REQUIRED IMPORTED_TARGET hidapi-hidraw)
  	add_library(3rdparty_hidapi INTERFACE)
 diff --git a/3rdparty/libusb/os.cmake b/3rdparty/libusb/os.cmake
-index dc87180..4557ac4 100644
+index dc8718027..4557ac459 100644
 --- a/3rdparty/libusb/os.cmake
 +++ b/3rdparty/libusb/os.cmake
 @@ -74,6 +74,14 @@ int main()
@@ -92,7 +92,7 @@ index dc87180..4557ac4 100644
  	# Unix is for all *NIX systems including OSX
  	add_compile_definitions(PLATFORM_POSIX=1 HAVE_CLOCK_GETTIME)
 diff --git a/3rdparty/zstd/CMakeLists.txt b/3rdparty/zstd/CMakeLists.txt
-index bff6114..2cfe48c 100644
+index bff61148c..2cfe48c71 100644
 --- a/3rdparty/zstd/CMakeLists.txt
 +++ b/3rdparty/zstd/CMakeLists.txt
 @@ -9,6 +9,10 @@ else()
@@ -107,7 +107,7 @@ index bff6114..2cfe48c 100644
    add_subdirectory(zstd/build/cmake EXCLUDE_FROM_ALL)
    add_library(3rdparty_zstd INTERFACE)
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index a30eef4..8b64be4 100644
+index a30eef496..8b64be499 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -65,6 +65,21 @@ option(BUILD_RPCS3_TESTS "Build RPCS3 unit tests." OFF)
@@ -133,7 +133,7 @@ index a30eef4..8b64be4 100644
  
  include(CheckCXXCompilerFlag)
 diff --git a/Utilities/File.cpp b/Utilities/File.cpp
-index e8c7ab6..50687ad 100644
+index e8c7ab6e9..50687ad2e 100644
 --- a/Utilities/File.cpp
 +++ b/Utilities/File.cpp
 @@ -168,6 +168,14 @@ static fs::error to_error(DWORD e)
@@ -309,7 +309,7 @@ index e8c7ab6..50687ad 100644
  	static const std::string s_dir = []
  	{
 diff --git a/Utilities/JIT.h b/Utilities/JIT.h
-index 33f4fa4..fbc890b 100644
+index 33f4fa40b..fbc890b15 100644
 --- a/Utilities/JIT.h
 +++ b/Utilities/JIT.h
 @@ -526,6 +526,7 @@ namespace llvm
@@ -359,7 +359,7 @@ index 33f4fa4..fbc890b 100644
  	bool try_add(std::unique_ptr<llvm::Module> _module, std::string& error);
  
 diff --git a/Utilities/JITASM.cpp b/Utilities/JITASM.cpp
-index 962f347..9cfe208 100644
+index 962f347bf..9cfe20898 100644
 --- a/Utilities/JITASM.cpp
 +++ b/Utilities/JITASM.cpp
 @@ -14,14 +14,46 @@
@@ -411,7 +411,7 @@ index 962f347..9cfe208 100644
  #if 0
  	static const struct tmp_perf_map
 diff --git a/Utilities/JITLLVM.cpp b/Utilities/JITLLVM.cpp
-index 46a6c3f..2465dad 100644
+index 46a6c3ff6..2465dad8e 100644
 --- a/Utilities/JITLLVM.cpp
 +++ b/Utilities/JITLLVM.cpp
 @@ -9,6 +9,9 @@
@@ -1199,7 +1199,7 @@ index 46a6c3f..2465dad 100644
  
  u64 jit_compiler::get(const std::string& name)
 diff --git a/Utilities/Thread.cpp b/Utilities/Thread.cpp
-index 322333c..94773bc 100644
+index 322333c11..94773bc5b 100644
 --- a/Utilities/Thread.cpp
 +++ b/Utilities/Thread.cpp
 @@ -43,8 +43,26 @@ DYNAMIC_IMPORT_RENAME("Kernel32.dll", SetThreadDescriptionImport, "SetThreadDesc
@@ -1631,7 +1631,7 @@ index 322333c..94773bc 100644
  	pthread_attr_t attr;
  	pthread_attr_get_np(pthread_self(), &attr);
 diff --git a/Utilities/Thread.h b/Utilities/Thread.h
-index cc6c826..832a8fb 100644
+index cc6c82658..832a8fb34 100644
 --- a/Utilities/Thread.h
 +++ b/Utilities/Thread.h
 @@ -135,6 +135,11 @@ private:
@@ -1647,7 +1647,7 @@ index cc6c826..832a8fb 100644
  	atomic_t<u64> m_cycles{0};
  
 diff --git a/Utilities/stack_trace.cpp b/Utilities/stack_trace.cpp
-index 5a53811..ee895b7 100644
+index 5a5381193..ee895b713 100644
 --- a/Utilities/stack_trace.cpp
 +++ b/Utilities/stack_trace.cpp
 @@ -7,7 +7,7 @@
@@ -1678,7 +1678,7 @@ index 5a53811..ee895b7 100644
  
  		const auto symbols = backtrace_symbols(stack.data(), static_cast<int>(stack.size()));
 diff --git a/Utilities/sync.h b/Utilities/sync.h
-index e0b8c39..fb3b144 100644
+index e0b8c39cc..fb3b144cf 100644
 --- a/Utilities/sync.h
 +++ b/Utilities/sync.h
 @@ -19,6 +19,10 @@
@@ -1728,7 +1728,7 @@ index e0b8c39..fb3b144 100644
  	switch (futex_op)
  	{
 diff --git a/buildfiles/cmake/ConfigureCompiler.cmake b/buildfiles/cmake/ConfigureCompiler.cmake
-index 2e200e2..9ca7d13 100644
+index 2e200e25c..9ca7d13c9 100644
 --- a/buildfiles/cmake/ConfigureCompiler.cmake
 +++ b/buildfiles/cmake/ConfigureCompiler.cmake
 @@ -31,7 +31,9 @@ else()
@@ -1759,7 +1759,7 @@ index 2e200e2..9ca7d13 100644
  		add_link_options(-Wl,--exclude-libs,ALL)
  	elseif(WIN32)
 diff --git a/rpcs3/CMakeLists.txt b/rpcs3/CMakeLists.txt
-index f53c684..061e30c 100644
+index f53c6844b..061e30cf0 100644
 --- a/rpcs3/CMakeLists.txt
 +++ b/rpcs3/CMakeLists.txt
 @@ -23,7 +23,7 @@ if(UNIX AND NOT APPLE AND NOT ANDROID)
@@ -1791,7 +1791,7 @@ index f53c684..061e30c 100644
      add_library(rpcs3_lib STATIC)
  
 diff --git a/rpcs3/Crypto/unedat.cpp b/rpcs3/Crypto/unedat.cpp
-index 20cdc5b..2d1e345 100644
+index 20cdc5b6c..2d1e345ad 100644
 --- a/rpcs3/Crypto/unedat.cpp
 +++ b/rpcs3/Crypto/unedat.cpp
 @@ -932,7 +932,26 @@ u64 EDATADecrypter::ReadData(u64 pos, u8* data, u64 size, bool verbose)
@@ -1823,7 +1823,7 @@ index 20cdc5b..2d1e345 100644
  		if (res == umax)
  		{
 diff --git a/rpcs3/Crypto/unedat.h b/rpcs3/Crypto/unedat.h
-index 266c527..d6aad42 100644
+index 266c527f3..d6aad4292 100644
 --- a/rpcs3/Crypto/unedat.h
 +++ b/rpcs3/Crypto/unedat.h
 @@ -1,6 +1,8 @@
@@ -1850,7 +1850,7 @@ index 266c527..d6aad42 100644
  	EDATADecrypter(fs::file&& input, u128 dec_key = {}, std::string file_name = {}, bool is_key_final = true) noexcept
  		: m_edata_file(std::move(input))
 diff --git a/rpcs3/Crypto/unzip.cpp b/rpcs3/Crypto/unzip.cpp
-index 6485e4d..7fc6af8 100644
+index 6485e4d94..7fc6af861 100644
 --- a/rpcs3/Crypto/unzip.cpp
 +++ b/rpcs3/Crypto/unzip.cpp
 @@ -64,6 +64,45 @@ std::vector<u8> unzip(const void* src, usz size)
@@ -1900,7 +1900,7 @@ index 6485e4d..7fc6af8 100644
  {
  	if (!src || !size || !out)
 diff --git a/rpcs3/Crypto/unzip.h b/rpcs3/Crypto/unzip.h
-index 58de49c..7979304 100644
+index 58de49ca0..79793041b 100644
 --- a/rpcs3/Crypto/unzip.h
 +++ b/rpcs3/Crypto/unzip.h
 @@ -10,6 +10,9 @@ inline std::vector<u8> unzip(const T& src)
@@ -1914,7 +1914,7 @@ index 58de49c..7979304 100644
  inline bool unzip(const std::vector<u8>& src, fs::file& out)
  {
 diff --git a/rpcs3/Emu/Audio/audio_resampler.cpp b/rpcs3/Emu/Audio/audio_resampler.cpp
-index 108c63e..e6dce5e 100644
+index 108c63e66..e6dce5ed1 100644
 --- a/rpcs3/Emu/Audio/audio_resampler.cpp
 +++ b/rpcs3/Emu/Audio/audio_resampler.cpp
 @@ -2,6 +2,11 @@
@@ -1947,7 +1947,7 @@ index 108c63e..e6dce5e 100644
  }
  
 diff --git a/rpcs3/Emu/Audio/audio_resampler.h b/rpcs3/Emu/Audio/audio_resampler.h
-index 56630df..84ed9bb 100644
+index 56630df74..84ed9bbcb 100644
 --- a/rpcs3/Emu/Audio/audio_resampler.h
 +++ b/rpcs3/Emu/Audio/audio_resampler.h
 @@ -35,4 +35,7 @@ public:
@@ -1959,7 +1959,7 @@ index 56630df..84ed9bb 100644
 +#endif
  };
 diff --git a/rpcs3/Emu/CMakeLists.txt b/rpcs3/Emu/CMakeLists.txt
-index 018e9d1..8a105ad 100644
+index 018e9d11b..8a105ad17 100644
 --- a/rpcs3/Emu/CMakeLists.txt
 +++ b/rpcs3/Emu/CMakeLists.txt
 @@ -70,6 +70,7 @@ target_sources(rpcs3_emu PRIVATE
@@ -2023,7 +2023,7 @@ index 018e9d1..8a105ad 100644
  endif()
  find_package(Threads REQUIRED)
 diff --git a/rpcs3/Emu/CPU/CPUThread.cpp b/rpcs3/Emu/CPU/CPUThread.cpp
-index 1cf1a8e..734db2c 100644
+index 1cf1a8e78..734db2c91 100644
 --- a/rpcs3/Emu/CPU/CPUThread.cpp
 +++ b/rpcs3/Emu/CPU/CPUThread.cpp
 @@ -655,6 +655,15 @@ void cpu_thread::operator()()
@@ -2043,7 +2043,7 @@ index 1cf1a8e..734db2c 100644
  	{
  		thread_ctrl::set_thread_affinity_mask(thread_ctrl::get_affinity_mask(get_class()));
 diff --git a/rpcs3/Emu/Cell/Modules/cellAudio.cpp b/rpcs3/Emu/Cell/Modules/cellAudio.cpp
-index 2d857de..683f260 100644
+index 2d857debd..683f2601f 100644
 --- a/rpcs3/Emu/Cell/Modules/cellAudio.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellAudio.cpp
 @@ -25,6 +25,62 @@ extern atomic_t<recording_mode> g_recording_mode;
@@ -2525,7 +2525,7 @@ index 2d857de..683f260 100644
  }
  
 diff --git a/rpcs3/Emu/Cell/Modules/cellMic.h b/rpcs3/Emu/Cell/Modules/cellMic.h
-index 5f9eb79..f6e3a40 100644
+index 5f9eb7954..f6e3a4048 100644
 --- a/rpcs3/Emu/Cell/Modules/cellMic.h
 +++ b/rpcs3/Emu/Cell/Modules/cellMic.h
 @@ -4,7 +4,14 @@
@@ -2544,7 +2544,7 @@ index 5f9eb79..f6e3a40 100644
  // Error Codes
  enum CellMicInError : u32
 diff --git a/rpcs3/Emu/Cell/Modules/cellMsgDialog.cpp b/rpcs3/Emu/Cell/Modules/cellMsgDialog.cpp
-index 0c02347..e653e05 100644
+index 0c023471e..e653e05d3 100644
 --- a/rpcs3/Emu/Cell/Modules/cellMsgDialog.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellMsgDialog.cpp
 @@ -141,6 +141,13 @@ struct msg_dlg_thread_info
@@ -2573,7 +2573,7 @@ index 0c02347..e653e05 100644
  	}
  
 diff --git a/rpcs3/Emu/Cell/Modules/cellSpurs.cpp b/rpcs3/Emu/Cell/Modules/cellSpurs.cpp
-index b31c50f..6cfd833 100644
+index b31c50fb8..6cfd83308 100644
 --- a/rpcs3/Emu/Cell/Modules/cellSpurs.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellSpurs.cpp
 @@ -2724,6 +2724,12 @@ s32 cellSpursRemoveWorkload(ppu_thread& ppu, vm::ptr<CellSpurs> spurs, u32 wid)
@@ -2590,7 +2590,7 @@ index b31c50f..6cfd833 100644
  	vm::reservation_op(ppu, vm::unsafe_ptr_cast<spurs_wkl_state_op>(spurs.ptr(&CellSpurs::wklState1)), [&](spurs_wkl_state_op& op)
  	{
 diff --git a/rpcs3/Emu/Cell/Modules/cellVdec.cpp b/rpcs3/Emu/Cell/Modules/cellVdec.cpp
-index d6471ab..e465642 100644
+index d6471ab00..e46564264 100644
 --- a/rpcs3/Emu/Cell/Modules/cellVdec.cpp
 +++ b/rpcs3/Emu/Cell/Modules/cellVdec.cpp
 @@ -1,4 +1,5 @@
@@ -2624,7 +2624,7 @@ index d6471ab..e465642 100644
  
  		std::lock_guard lock(g_mutex_avcodec_open2);
 diff --git a/rpcs3/Emu/Cell/PPUAnalyser.cpp b/rpcs3/Emu/Cell/PPUAnalyser.cpp
-index 608e213..f3365ef 100644
+index 608e213ab..f3365ef26 100644
 --- a/rpcs3/Emu/Cell/PPUAnalyser.cpp
 +++ b/rpcs3/Emu/Cell/PPUAnalyser.cpp
 @@ -2827,9 +2827,20 @@ bool ppu_module<lv2_obj>::analyse(u32 lib_toc, u32 entry, const u32 sec_end, con
@@ -2661,7 +2661,7 @@ index 608e213..f3365ef 100644
  	return true;
  }
 diff --git a/rpcs3/Emu/Cell/PPUThread.cpp b/rpcs3/Emu/Cell/PPUThread.cpp
-index 6794294..30621f8 100644
+index 6794294f5..30621f8b3 100644
 --- a/rpcs3/Emu/Cell/PPUThread.cpp
 +++ b/rpcs3/Emu/Cell/PPUThread.cpp
 @@ -1,4 +1,5 @@
@@ -2918,7 +2918,7 @@ index 6794294..30621f8 100644
  		if (module_part.jit_bounds)
  		{
 diff --git a/rpcs3/Emu/Cell/PPUTranslator.cpp b/rpcs3/Emu/Cell/PPUTranslator.cpp
-index b3fa92e..68570c2 100644
+index b3fa92ed3..68570c259 100644
 --- a/rpcs3/Emu/Cell/PPUTranslator.cpp
 +++ b/rpcs3/Emu/Cell/PPUTranslator.cpp
 @@ -182,6 +182,11 @@ Type* PPUTranslator::GetContextType()
@@ -3002,7 +3002,7 @@ index b3fa92e..68570c2 100644
  	const auto xa = fpcast<f64[4]>(a);
  	const auto xb = fpcast<f64[4]>(b);
 diff --git a/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp b/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
-index e694d44..7275bd0 100644
+index e694d44e7..0d7891e48 100644
 --- a/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
 +++ b/rpcs3/Emu/Cell/SPUCommonRecompiler.cpp
 @@ -259,6 +259,26 @@ DECLARE(spu_runtime::tr_branch) = []
@@ -3032,7 +3032,92 @@ index e694d44..7275bd0 100644
  DECLARE(spu_runtime::tr_interpreter) = []
  {
  	jit_write_guard jit_guard;
-@@ -1313,18 +1333,26 @@ void spu_cache::initialize(bool build_existing_cache)
+@@ -646,6 +666,11 @@ spu_cache::spu_cache(const std::string& loc)
+ 
+ spu_cache::~spu_cache()
+ {
++#ifdef __ORBIS__
++	// v03.14: keep the buffered pack records and alias pairs when a game stops
++	extern void ps4_spu_obj_flush();
++	ps4_spu_obj_flush();
++#endif
+ }
+ 
+ extern void utilize_spu_data_segment(u32 vaddr, const void* ls_data_vaddr, u32 size)
+@@ -756,8 +781,51 @@ std::deque<spu_program> spu_cache::get()
+ 		return result;
+ 	}
+ 
++	// v03.14: read the cache file in 1 MiB sequential blocks, and parse each record as the blocks arrive.
++	// On an HDD this replaces thousands of small positioned reads with one read stream, without holding
++	// the whole file in memory next to the parsed programs.
+ 	m_file.seek(0);
+ 
++	constexpr usz c_chunk = 1u << 20;
++	std::vector<char> inbuf(c_chunk);
++	u64 in_pos = 0, in_len = 0;
++	bool in_eof = false;
++
++	const auto read_bytes = [&](void* dst, u64 n) -> bool
++	{
++		char* out = static_cast<char*>(dst);
++
++		while (n)
++		{
++			if (in_pos == in_len)
++			{
++				if (in_eof)
++				{
++					return false;
++				}
++
++				const u64 got = m_file.read(inbuf.data(), inbuf.size());
++
++				if (!got)
++				{
++					in_eof = true;
++					return false;
++				}
++
++				in_pos = 0;
++				in_len = got;
++			}
++
++			const u64 take = std::min<u64>(n, in_len - in_pos);
++			std::memcpy(out, inbuf.data() + in_pos, static_cast<usz>(take));
++			out += take;
++			in_pos += take;
++			n -= take;
++		}
++
++		return true;
++	};
++
+ 	// TODO: signal truncated or otherwise broken file
+ 	while (true)
+ 	{
+@@ -768,7 +836,7 @@ std::deque<spu_program> spu_cache::get()
+ 			be_t<u32> addr;
+ 		} block_info{};
+ 
+-		if (!m_file.read(block_info))
++		if (!read_bytes(&block_info, sizeof(block_info_t)))
+ 		{
+ 			break;
+ 		}
+@@ -782,9 +850,9 @@ std::deque<spu_program> spu_cache::get()
+ 			break;
+ 		}
+ 
+-		std::vector<u32> func;
++		std::vector<u32> func(size);
+ 
+-		if (!m_file.read(func, size))
++		if (size && !read_bytes(func.data(), static_cast<u64>(size) * 4))
+ 		{
+ 			break;
+ 		}
+@@ -1313,18 +1381,26 @@ void spu_cache::initialize(bool build_existing_cache)
  
  	spu_log.notice("SPU Runtime: Workers built %u programs.", built_total);
  
@@ -3059,7 +3144,7 @@ index e694d44..7275bd0 100644
  	if ((g_cfg.core.spu_decoder == spu_decoder_type::asmjit || g_cfg.core.spu_decoder == spu_decoder_type::llvm) && !func_list.empty())
  	{
  		spu_log.success("SPU Runtime: Built %u functions.", func_list.size());
-@@ -2209,11 +2237,14 @@ void spu_recompiler_base::dispatch(spu_thread& spu, void*, u8* rip)
+@@ -2209,11 +2285,14 @@ void spu_recompiler_base::dispatch(spu_thread& spu, void*, u8* rip)
  	pthread_jit_write_protect_np(false);
  #endif
  	auto program = spu.jit->analyse(spu._ptr<u32>(0), spu.pc);
@@ -3074,12 +3159,26 @@ index e694d44..7275bd0 100644
  
  	if (!func)
  	{
+@@ -9025,6 +9104,13 @@ struct spu_llvm_worker
+ 
+ 	void operator()()
+ 	{
++#ifdef __ORBIS__
++		// PS4 (rpcs3, v03.10): blocks compiled while the game runs ("SPUW." threads, v03.09 trace: 73-92%
++		// busy at 280 s, 18.0 frames/s) wait only for the thread that needs one. At the default priority
++		// they took cores from the emulation and graphics threads; lowest (767) they run when a core is free.
++		thread_ctrl::scoped_priority low_prio(-1);
++#endif
++
+ 		// SPU LLVM Recompiler instance
+ 		std::unique_ptr<spu_recompiler_base> compiler;
+ 
 diff --git a/rpcs3/Emu/Cell/SPUHLE.cpp b/rpcs3/Emu/Cell/SPUHLE.cpp
 new file mode 100755
-index 0000000..bc4b358
+index 000000000..cf6ba5962
 --- /dev/null
 +++ b/rpcs3/Emu/Cell/SPUHLE.cpp
-@@ -0,0 +1,1810 @@
+@@ -0,0 +1,2125 @@
 +#include "stdafx.h"
 +#include "SPUThread.h"
 +#include "SPUInterpreter.h"
@@ -4295,123 +4394,320 @@ index 0000000..bc4b358
 +	constexpr u32 c_obj_rec_magic = 0x314a424f; // "OBJ1"
 +	constexpr u32 c_obj_epoch = 1; // + 1 when the code generator's setup changes (Utilities/JITLLVM.cpp: level, model)
 +	constexpr u64 c_obj_file_max = 1536ull << 20;
++	// v03.14 ("spu-obj-memory"): packs up to this size stay in RAM. One sequential read at open and one
++	// sequential write per 512 KiB of new records, instead of thousands of seeks and small reads on an HDD.
++	// A base PS4 has little free memory, so larger packs keep the old positioned-read path.
++	constexpr u64 c_obj_mem_max = 64ull << 20;
++	constexpr usz c_obj_write_chunk = 512u << 10;
++	constexpr usz c_obj_alias_chunk = 64u << 10;
 +
-+	struct ps4_obj_store
-+	{
-+		shared_mutex mutex;
-+		fs::file file;
-+		std::string path;
-+		std::array<char, 64> head{};
-+		std::unordered_map<ps4_obj_key, ps4_obj_rec, ps4_obj_key_hash> index;
-+		u64 end = 0; // where the next record goes
-+		bool opened = false;
-+		bool usable = false;
-+
-+		// v02.83 ("spu-obj-early"): key 1 -> key 2, and their file (16 bytes of header, then pairs of keys)
-+		fs::file alias_file;
-+		std::unordered_map<ps4_obj_key, ps4_obj_key, ps4_obj_key_hash> alias;
-+		u64 alias_end = 0;
-+
-+		// Counters since the last report
-+		std::atomic<u64> hits{0}, misses{0}, bad{0}, stored{0}, bytes_in{0}, bytes_out{0}, bytes_obj{0}, early{0};
-+		std::atomic<u64> ns[8]{};
-+
-+		void open(const std::string& file_path, const std::string& sig)
++		struct ps4_obj_store
 +		{
-+			if (opened && path == file_path)
++			shared_mutex mutex;
++			fs::file file;
++			std::string path;
++			std::array<char, 64> head{};
++			std::unordered_map<ps4_obj_key, ps4_obj_rec, ps4_obj_key_hash> index;
++			std::vector<char> image; // the whole pack while mem is true
++			u64 end = 0; // where the next record goes
++			u64 flushed_end = 0; // pack bytes already written to the file
++			bool opened = false;
++			bool usable = false;
++			bool mem = false;
++			bool disk_ok = true;
++
++			// v02.83 ("spu-obj-early"): key 1 -> key 2, and their file (16 bytes of header, then pairs of keys)
++			fs::file alias_file;
++			std::unordered_map<ps4_obj_key, ps4_obj_key, ps4_obj_key_hash> alias;
++			std::vector<char> alias_buf; // pending pairs (v03.14: one write per 64 KiB, not one per program)
++			u64 alias_end = 0;
++			u64 alias_written = 0;
++			bool alias_ok = false;
++
++			// Counters since the last report
++			std::atomic<u64> hits{0}, misses{0}, bad{0}, stored{0}, bytes_in{0}, bytes_out{0}, bytes_obj{0}, early{0};
++			std::atomic<u64> ns[8]{};
++
++			~ps4_obj_store()
 +			{
-+				return;
-+			}
-+
-+			if (opened)
-+			{
-+				// Another game (or block size) in the same process: its own file
-+				file.close();
-+				index.clear();
-+				usable = false;
-+				end = 0;
-+				head = {};
-+				alias_file.close();
-+				alias.clear();
-+				alias_end = 0;
-+			}
-+
-+			opened = true;
-+			path = file_path;
-+
-+			const u32 version = 1, epoch = c_obj_epoch;
-+			std::memcpy(head.data(), "RPS4SOBJ", 8);
-+			std::memcpy(head.data() + 8, &version, 4);
-+			std::memcpy(head.data() + 12, &epoch, 4);
-+			std::memcpy(head.data() + 16, sig.data(), std::min<usz>(sig.size(), 47));
-+
-+			if (!file.open(path, fs::read + fs::write + fs::create))
-+			{
-+#ifdef __ORBIS__
-+				ps4_trace("SPU objects: %s cannot be opened (%s): nothing kept", path.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
-+#endif
-+				return;
-+			}
-+
-+			const u64 size = file.size();
-+			std::array<char, 64> have{};
-+			bool fresh = false;
-+
-+			if (size < 64 || file.read(have.data(), 64) != 64 || have != head)
-+			{
-+				file.trunc(0);
-+				file.seek(0);
-+
-+				if (file.write(head.data(), 64) != 64)
++				if (opened)
 +				{
-+					file.close();
++					std::lock_guard lock(mutex);
++					flush_locked();
++					flush_alias_locked();
++				}
++			}
++
++			bool flush_locked()
++			{
++				if (!mem || !disk_ok || flushed_end >= end)
++				{
++					return disk_ok;
++				}
++
++				if (!file)
++				{
++					disk_ok = false;
++					return false;
++				}
++
++				const u64 len = end - flushed_end;
++				file.seek(flushed_end);
++
++				if (file.write(image.data() + flushed_end, len) != len)
++				{
++					file.trunc(flushed_end);
++					disk_ok = false;
++#ifdef __ORBIS__
++					ps4_trace("SPU objects: writing %s failed (%s): no more objects kept in this run", path.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
++#endif
++					return false;
++				}
++
++				flushed_end = end;
++				return true;
++			}
++
++			bool flush_alias_locked()
++			{
++				if (!alias_ok || alias_buf.empty())
++				{
++					return alias_ok;
++				}
++
++				if (!alias_file)
++				{
++					alias_ok = false;
++					return false;
++				}
++
++				alias_file.seek(alias_written);
++
++				if (alias_file.write(alias_buf.data(), alias_buf.size()) != alias_buf.size())
++				{
++					alias_file.trunc(alias_written);
++					alias_file.close();
++					alias_buf.clear();
++					alias_ok = false;
++					return false;
++				}
++
++				alias_written += alias_buf.size();
++				alias_buf.clear();
++				return true;
++			}
++
++			bool read_rec_locked(const ps4_obj_rec& rec, std::vector<char>& out) const
++			{
++				out.resize(rec.csize);
++
++				if (mem)
++				{
++					if (rec.offset + rec.csize > image.size())
++					{
++						return false;
++					}
++
++					std::memcpy(out.data(), image.data() + rec.offset, rec.csize);
++					return true;
++				}
++
++				return file.read_at(rec.offset, out.data(), out.size()) == out.size();
++			}
++
++			void open(const std::string& file_path, const std::string& sig)
++			{
++				if (opened && path == file_path)
++				{
 +					return;
 +				}
 +
-+				end = 64;
-+				fresh = true;
-+#ifdef __ORBIS__
-+				ps4_trace(size ? "SPU objects: %s was made by another code generator (%u MiB): emptied" : "SPU objects: new file %s", path.c_str(), static_cast<u32>(size >> 20));
-+#endif
-+			}
-+			else
-+			{
-+				// The record heads, from the start to the end of the file
-+				u64 pos = 64;
-+
-+				while (pos + sizeof(ps4_obj_rec_head) <= size)
++				if (opened)
 +				{
-+					ps4_obj_rec_head h;
-+					file.seek(pos);
++					// Another game (or block size) in the same process: its own file
++					flush_locked();
++					flush_alias_locked();
++					file.close();
++					index.clear();
++					image.clear();
++					usable = false;
++					mem = false;
++					disk_ok = false;
++					end = 0;
++					flushed_end = 0;
++					head = {};
++					alias_file.close();
++					alias.clear();
++					alias_buf.clear();
++					alias_end = 0;
++					alias_written = 0;
++					alias_ok = false;
++				}
 +
-+					if (file.read(&h, sizeof(h)) != sizeof(h) || h.magic != c_obj_rec_magic || h.zero || !h.csize || !h.usize ||
-+						h.usize > (512u << 20) || pos + sizeof(h) + h.csize > size)
++				opened = true;
++				path = file_path;
++
++				const u32 version = 1, epoch = c_obj_epoch;
++				std::memcpy(head.data(), "RPS4SOBJ", 8);
++				std::memcpy(head.data() + 8, &version, 4);
++				std::memcpy(head.data() + 12, &epoch, 4);
++				std::memcpy(head.data() + 16, sig.data(), std::min<usz>(sig.size(), 47));
++
++				if (!file.open(path, fs::read + fs::write + fs::create))
++				{
++#ifdef __ORBIS__
++					ps4_trace("SPU objects: %s cannot be opened (%s): nothing kept", path.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
++#endif
++					return;
++				}
++
++				const u64 size = file.size();
++				std::array<char, 64> have{};
++				bool fresh = false;
++
++				if (size <= c_obj_mem_max)
++				{
++					mem = true;
++					image.resize(size);
++
++					if (size && (file.seek(0), file.read(image.data(), size) != size))
 +					{
-+						break;
++#ifdef __ORBIS__
++						ps4_trace("SPU objects: reading %s failed (%s): nothing kept", path.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
++#endif
++						image.clear();
++						mem = false;
++						file.close();
++						return;
 +					}
 +
-+					ps4_obj_key key;
-+					std::memcpy(&key, h.key, 16);
-+					index[key] = {pos + sizeof(h), h.csize, h.usize, false};
-+					pos += sizeof(h) + h.csize;
-+				}
++					if (size >= 64)
++					{
++						std::memcpy(have.data(), image.data(), 64);
++					}
 +
-+				end = pos;
++					if (size < 64 || have != head)
++					{
++						file.trunc(0);
++						file.seek(0);
 +
-+				if (pos != size)
-+				{
-+					file.trunc(pos);
-+				}
++						if (file.write(head.data(), 64) != 64)
++						{
++							image.clear();
++							mem = false;
++							file.close();
++							return;
++						}
++
++						image.assign(head.begin(), head.end());
++						end = 64;
++						flushed_end = 64;
++						fresh = true;
++#ifdef __ORBIS__
++						ps4_trace(size ? "SPU objects: %s was made by another code generator (%u MiB): emptied" : "SPU objects: new file %s", path.c_str(), static_cast<u32>(size >> 20));
++#endif
++					}
++					else
++					{
++						// The record heads, straight from the image in memory
++						u64 pos = 64;
++
++						while (pos + sizeof(ps4_obj_rec_head) <= size)
++						{
++							ps4_obj_rec_head h;
++							std::memcpy(&h, image.data() + pos, sizeof(h));
++
++							if (h.magic != c_obj_rec_magic || h.zero || !h.csize || !h.usize ||
++								h.usize > (512u << 20) || pos + sizeof(h) + h.csize > size)
++							{
++								break;
++							}
++
++							ps4_obj_key key;
++							std::memcpy(&key, h.key, 16);
++							index[key] = {pos + sizeof(h), h.csize, h.usize, false};
++							pos += sizeof(h) + h.csize;
++						}
++
++						end = pos;
++						flushed_end = pos;
++
++						if (pos != size)
++						{
++							image.resize(pos);
++							file.trunc(pos);
++						}
 +
 +#ifdef __ORBIS__
-+				ps4_trace("SPU objects: %s - %u programs, %u MiB%s", path.c_str(), static_cast<u32>(index.size()), static_cast<u32>(end >> 20),
-+					pos != size ? " (a torn end cut off)" : "");
++						ps4_trace("SPU objects: %s - %u programs, %u MiB%s", path.c_str(), static_cast<u32>(index.size()), static_cast<u32>(end >> 20),
++							pos != size ? " (a torn end cut off)" : "");
 +#endif
-+			}
++					}
++				}
++				else
++				{
++					// Large pack: read and write at the records' positions as before
++					mem = false;
++					file.seek(0);
 +
-+			usable = true;
-+			open_alias(fresh);
-+		}
++					if (size < 64 || file.read(have.data(), 64) != 64 || have != head)
++					{
++						file.trunc(0);
++						file.seek(0);
++
++						if (file.write(head.data(), 64) != 64)
++						{
++							file.close();
++							return;
++						}
++
++						end = 64;
++						fresh = true;
++#ifdef __ORBIS__
++						ps4_trace(size ? "SPU objects: %s was made by another code generator (%u MiB): emptied" : "SPU objects: new file %s", path.c_str(), static_cast<u32>(size >> 20));
++#endif
++					}
++					else
++					{
++						// The record heads, from the start to the end of the file
++						u64 pos = 64;
++
++						while (pos + sizeof(ps4_obj_rec_head) <= size)
++						{
++							ps4_obj_rec_head h;
++							file.seek(pos);
++
++							if (file.read(&h, sizeof(h)) != sizeof(h) || h.magic != c_obj_rec_magic || h.zero || !h.csize || !h.usize ||
++								h.usize > (512u << 20) || pos + sizeof(h) + h.csize > size)
++							{
++								break;
++							}
++
++							ps4_obj_key key;
++							std::memcpy(&key, h.key, 16);
++							index[key] = {pos + sizeof(h), h.csize, h.usize, false};
++							pos += sizeof(h) + h.csize;
++						}
++
++						end = pos;
++
++						if (pos != size)
++						{
++							file.trunc(pos);
++						}
++
++#ifdef __ORBIS__
++						ps4_trace("SPU objects: %s - %u programs, %u MiB%s", path.c_str(), static_cast<u32>(index.size()), static_cast<u32>(end >> 20),
++							pos != size ? " (a torn end cut off)" : "");
++#endif
++					}
++					flushed_end = end;
++				}
++
++				usable = true;
++				disk_ok = true;
++				open_alias(fresh);
++			}
 +
 +		// v02.83: the pairs key 1 -> key 2 of this game's file. `fresh`: the objects' file is new or was emptied
 +		void open_alias(bool fresh)
@@ -4426,11 +4722,15 @@ index 0000000..bc4b358
 +
 +			apath += ".alias";
 +
++			alias_buf.clear();
++			alias_ok = false;
++
 +			if (!alias_file.open(apath, fs::read + fs::write + fs::create))
 +			{
 +				return;
 +			}
 +
++			alias_ok = true;
 +			const u64 size = alias_file.size();
 +			char have[16]{};
 +
@@ -4442,10 +4742,12 @@ index 0000000..bc4b358
 +				if (alias_file.write(c_magic, 16) != 16)
 +				{
 +					alias_file.close();
++					alias_ok = false;
 +					return;
 +				}
 +
 +				alias_end = 16;
++				alias_written = 16;
 +				return;
 +			}
 +
@@ -4456,6 +4758,7 @@ index 0000000..bc4b358
 +			{
 +				alias_file.trunc(16);
 +				alias_end = 16;
++				alias_written = 16;
 +				return;
 +			}
 +
@@ -4466,6 +4769,7 @@ index 0000000..bc4b358
 +			}
 +
 +			alias_end = 16 + count * 32;
++			alias_written = alias_end;
 +
 +			if (alias_end != size)
 +			{
@@ -4540,15 +4844,13 @@ index 0000000..bc4b358
 +					return out;
 +				}
 +
-+				out.resize(found->second.csize);
-+
-+				if (s.file.read_at(found->second.offset, out.data(), out.size()) == out.size())
-+				{
-+					// (asked for in this run: several readers may say so at once)
-+					__atomic_store_n(&found->second.used, true, __ATOMIC_RELAXED);
-+					usize = found->second.usize;
-+					return out;
-+				}
++					if (s.read_rec_locked(found->second, out))
++					{
++						// (asked for in this run: several readers may say so at once)
++						__atomic_store_n(&found->second.used, true, __ATOMIC_RELAXED);
++						usize = found->second.usize;
++						return out;
++					}
 +
 +				out.clear();
 +				failed = true;
@@ -4615,15 +4917,13 @@ index 0000000..bc4b358
 +					return out;
 +				}
 +
-+				out.resize(found->second.csize);
-+
-+				if (s.file.read_at(found->second.offset, out.data(), out.size()) == out.size())
-+				{
-+					__atomic_store_n(&found->second.used, true, __ATOMIC_RELAXED);
-+					usize = found->second.usize;
-+					std::memcpy(key2_16, &key2, 16);
-+					return out;
-+				}
++					if (s.read_rec_locked(found->second, out))
++					{
++						__atomic_store_n(&found->second.used, true, __ATOMIC_RELAXED);
++						usize = found->second.usize;
++						std::memcpy(key2_16, &key2, 16);
++						return out;
++					}
 +
 +				out.clear();
 +				failed = true;
@@ -4649,6 +4949,21 @@ index 0000000..bc4b358
 +	return out;
 +}
 +
++// v03.14: put pending pack records and alias pairs on disk now (called when emulation stops)
++void ps4_spu_obj_flush()
++{
++	auto& s = get_obj_store();
++	std::lock_guard lock(s.mutex);
++
++	if (!s.opened)
++	{
++		return;
++	}
++
++	s.flush_locked();
++	s.flush_alias_locked();
++}
++
 +// Key 1 -> key 2, once the object of key 2 is in the file (found there or just written)
 +void ps4_spu_obj_alias(const u8* key1_16, const u8* key2_16)
 +{
@@ -4659,7 +4974,7 @@ index 0000000..bc4b358
 +
 +	std::lock_guard lock(s.mutex);
 +
-+	if (!s.usable || !s.alias_file || s.alias_end >= (2u << 20))
++	if (!s.usable || !s.alias_ok || !s.alias_file || s.alias_end >= (2u << 20))
 +	{
 +		return;
 +	}
@@ -4674,16 +4989,14 @@ index 0000000..bc4b358
 +		pair->second = key[1];
 +	}
 +
-+	s.alias_file.seek(s.alias_end);
-+
-+	if (s.alias_file.write(key, 32) != 32)
-+	{
-+		s.alias_file.trunc(s.alias_end);
-+		s.alias_file.close();
-+		return;
-+	}
-+
++	const char* const bytes = reinterpret_cast<const char*>(key);
++	s.alias_buf.insert(s.alias_buf.end(), bytes, bytes + 32);
 +	s.alias_end += 32;
++
++	if (s.alias_buf.size() >= c_obj_alias_chunk)
++	{
++		s.flush_alias_locked();
++	}
 +}
 +
 +// An object taken by its key 1 was unpacked and is in use
@@ -4763,8 +5076,42 @@ index 0000000..bc4b358
 +
 +	std::lock_guard lock(s.mutex);
 +
-+	if (!s.usable || s.end + sizeof(h) + csize > c_obj_file_max)
++	if (!s.usable || !s.disk_ok || s.end + sizeof(h) + csize > c_obj_file_max)
 +	{
++		return;
++	}
++
++	if (s.mem && s.end + sizeof(h) + csize > c_obj_mem_max)
++	{
++		// A pack that grew past the memory limit: flush it and use the file from here on
++		s.flush_locked();
++
++		if (!s.disk_ok)
++		{
++			return;
++		}
++
++		s.mem = false;
++		s.image.clear();
++		s.image.shrink_to_fit();
++	}
++
++	if (s.mem)
++	{
++		const u64 rec_start = s.end;
++		s.image.resize(rec_start + sizeof(h) + csize);
++		std::memcpy(s.image.data() + rec_start, &h, sizeof(h));
++		std::memcpy(s.image.data() + rec_start + sizeof(h), packed.data(), csize);
++		s.index[key] = {rec_start + sizeof(h), static_cast<u32>(csize), static_cast<u32>(size), true};
++		s.end = rec_start + sizeof(h) + csize;
++		s.stored++;
++		s.bytes_out += csize;
++
++		if (s.end - s.flushed_end >= c_obj_write_chunk)
++		{
++			s.flush_locked();
++		}
++
 +		return;
 +	}
 +
@@ -4775,6 +5122,7 @@ index 0000000..bc4b358
 +		// Disk full, most likely: stop writing, keep what is whole
 +		s.file.trunc(s.end);
 +		s.usable = false;
++		s.disk_ok = false;
 +#ifdef __ORBIS__
 +		ps4_trace("SPU objects: writing %s failed (%s): no more objects kept in this run", s.path.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
 +#endif
@@ -4807,6 +5155,10 @@ index 0000000..bc4b358
 +		return;
 +	}
 +
++	// Put pending records on disk before the report (and before a rewrite)
++	s.flush_locked();
++	s.flush_alias_locked();
++
 +	u64 live = 64, dead = 0;
 +	u32 dead_count = 0;
 +
@@ -4822,13 +5174,13 @@ index 0000000..bc4b358
 +
 +#ifdef __ORBIS__
 +	ps4_trace("SPU objects: %llu programs from disk (%llu of them before the IR passes; %.1f MiB read, %.1f MiB of objects), %llu generated (%llu kept, %.1f MiB written)%s | thread time: "
-+		"building the IR %.1f s, transforms %.1f, IR passes %.1f, verification %.1f, keys %.1f, code generation %.1f, loading stored objects %.1f, linking %.1f | file %.1f MiB, %u programs, %u known before the passes",
++		"building the IR %.1f s, transforms %.1f, IR passes %.1f, verification %.1f, keys %.1f, code generation %.1f, loading stored objects %.1f, linking %.1f | file %.1f MiB, %u programs, %u known before the passes, pack %s",
 +		static_cast<unsigned long long>(hits), static_cast<unsigned long long>(early), s.bytes_in.exchange(0) / 1048576., s.bytes_obj.exchange(0) / 1048576.,
 +		static_cast<unsigned long long>(misses), static_cast<unsigned long long>(stored), s.bytes_out.exchange(0) / 1048576., bad ? fmt::format(", %u damaged", bad).c_str() : "",
-+		t_ir, t_trans, t_pass, t_verify, t_key, t_gen, t_load, t_link, s.end / 1048576., static_cast<u32>(s.index.size()), static_cast<u32>(s.alias.size()));
++		t_ir, t_trans, t_pass, t_verify, t_key, t_gen, t_load, t_link, s.end / 1048576., static_cast<u32>(s.index.size()), static_cast<u32>(s.alias.size()), s.mem ? "in memory" : "on disk");
 +#endif
 +
-+	if (!startup || !s.usable || dead < (64u << 20) || dead * 3 < s.end * 2)
++	if (!startup || !s.usable || !s.disk_ok || dead < (64u << 20) || dead * 3 < s.end * 2)
 +	{
 +		return;
 +	}
@@ -4839,7 +5191,28 @@ index 0000000..bc4b358
 +	bool ok = out && out.write(s.head.data(), 64) == 64;
 +	std::unordered_map<ps4_obj_key, ps4_obj_rec, ps4_obj_key_hash> index;
 +	std::vector<char> buf;
++	std::vector<char> outbuf;
++	std::vector<char> new_image;
++	outbuf.reserve(1u << 20);
++
++	if (s.mem)
++	{
++		new_image.reserve(live);
++		new_image.insert(new_image.end(), s.head.begin(), s.head.end());
++	}
++
 +	u64 pos = 64;
++
++	const auto flush_out = [&]()
++	{
++		if (!ok || outbuf.empty())
++		{
++			return;
++		}
++
++		ok = out.write(outbuf.data(), outbuf.size()) == outbuf.size();
++		outbuf.clear();
++	};
 +
 +	for (const auto& [key, rec] : s.index)
 +	{
@@ -4855,13 +5228,47 @@ index 0000000..bc4b358
 +
 +		ps4_obj_rec_head h{c_obj_rec_magic, rec.csize, rec.usize, 0, {}};
 +		std::memcpy(h.key, &key, 16);
-+		buf.resize(rec.csize);
-+		s.file.seek(rec.offset);
-+		ok = s.file.read(buf.data(), buf.size()) == buf.size() && out.write(&h, sizeof(h)) == sizeof(h) && out.write(buf.data(), buf.size()) == buf.size();
++		const char* const hbytes = reinterpret_cast<const char*>(&h);
++
++		if (s.mem)
++		{
++			if (rec.offset + rec.csize > s.image.size())
++			{
++				ok = false;
++				break;
++			}
++
++			const char* const data = s.image.data() + rec.offset;
++			outbuf.insert(outbuf.end(), hbytes, hbytes + sizeof(h));
++			outbuf.insert(outbuf.end(), data, data + rec.csize);
++			new_image.insert(new_image.end(), hbytes, hbytes + sizeof(h));
++			new_image.insert(new_image.end(), data, data + rec.csize);
++		}
++		else
++		{
++			buf.resize(rec.csize);
++			s.file.seek(rec.offset);
++
++			if (s.file.read(buf.data(), buf.size()) != buf.size())
++			{
++				ok = false;
++				break;
++			}
++
++			outbuf.insert(outbuf.end(), hbytes, hbytes + sizeof(h));
++			outbuf.insert(outbuf.end(), buf.begin(), buf.end());
++		}
++
++		if (outbuf.size() >= (1u << 20))
++		{
++			flush_out();
++		}
++
 +		index[key] = {pos + sizeof(h), rec.csize, rec.usize, true};
 +		pos += sizeof(h) + rec.csize;
 +	}
 +
++	flush_out();
 +	out.close();
 +
 +	if (ok)
@@ -4873,10 +5280,17 @@ index 0000000..bc4b358
 +		{
 +			s.index = std::move(index);
 +			s.end = pos;
++			s.flushed_end = pos;
++
++			if (s.mem)
++			{
++				s.image = std::move(new_image);
++			}
 +		}
 +		else
 +		{
 +			s.usable = false;
++			s.disk_ok = false;
 +		}
 +	}
 +
@@ -4892,7 +5306,7 @@ index 0000000..bc4b358
 +}
 diff --git a/rpcs3/Emu/Cell/SPUHLE_ears.inc b/rpcs3/Emu/Cell/SPUHLE_ears.inc
 new file mode 100755
-index 0000000..8f90d66
+index 000000000..8f90d6634
 --- /dev/null
 +++ b/rpcs3/Emu/Cell/SPUHLE_ears.inc
 @@ -0,0 +1,1507 @@
@@ -6404,15 +6818,13 @@ index 0000000..8f90d66
 +#pragma clang diagnostic pop
 +#endif
 diff --git a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
-index c444e5e..956c437 100644
+index c444e5e98..6c78a6a4a 100644
 --- a/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
 +++ b/rpcs3/Emu/Cell/SPULLVMRecompiler.cpp
-@@ -54,12 +54,38 @@ const extern spu_decoder<spu_iflag> g_spu_iflag;
+@@ -54,12 +54,52 @@ const extern spu_decoder<spu_iflag> g_spu_iflag;
  #include <llvm/Transforms/Scalar/LICM.h>
  #include <llvm/Transforms/Scalar/LoopPassManager.h>
  #include <llvm/Transforms/Scalar/SimplifyCFG.h>
-+#include <llvm/Transforms/Scalar/GVN.h>
-+#include <llvm/Transforms/InstCombine/InstCombine.h>
 +#include <llvm/Support/MemoryBuffer.h>
  #ifdef _MSC_VER
  #pragma warning(pop)
@@ -6420,6 +6832,10 @@ index c444e5e..956c437 100644
  #pragma GCC diagnostic pop
  #endif
  
++#ifdef __ORBIS__
++void ps4_trace(const char* fmt, ...);
++#endif
++
 +spu_function_t ps4_spu_hle_find(u32 entry, std::string_view hash); // SPUHLE.cpp
 +std::vector<std::pair<u32, s32>> ps4_spu_spec_candidates(const spu_program& func);
 +std::vector<std::pair<s32, std::array<u8, 16>>> ps4_spu_spec_get(const spu_program& func, const std::string& hash, const std::string& cache_path);
@@ -6434,7 +6850,19 @@ index c444e5e..956c437 100644
 +bool ps4_spu_obj_on();
 +bool ps4_spu_obj_early_on(); // v02.83
 +#ifdef __ORBIS__
-+const char* ps4_build_tag(); // ps4/ps4_main.cpp: the package's version and when it was compiled
++// PS4 (rpcs3, v03.10): the tag in key 1 of stored SPU programs ("spu-obj-early"). It is the text
++// ps4_build_tag() made in v03.09 (its package version, date and time), so the programs and key pairs
++// v03.09 stored on disk are found by this and later host-only builds; until v03.09 every new package
++// changed it and ran LLVM's passes again on all stored programs (LittleBigPlanet 1: 3,330 programs and
++// 165 s of compile at startup; the pack opened at 16 s and compiling ended at 181 s).
++// v03.11: the tag stays v03.09's because key 1 also holds the pass list below (see the fmt::format there).
++// v03.12: the longer pass pipeline is on for every game; /data/rpcs3/no-spu-opt.txt or
++// no-spu-opt-<title ID>.txt turns it off (old spu-opt files no longer matter). A game with the passes off
++// keeps its old key; every other game compiles its SPU programs once more and then reuses them.
++// v03.13: key 1 says LLVM-O2 when LLVM's O2 function pipeline runs and the baseline list when an off file
++// selects the upstream passes. Change the tag when the SPU translation or LLVM itself changes; a pass
++// change belongs in the key's pass list.
++static constexpr const char* s_ps4_spu_obj_tag = "03.09 Dec 19 2026 18:39:54";
 +#endif
 +void ps4_spu_obj_time(u32 part, u64 ns);
 +
@@ -6446,7 +6874,7 @@ index c444e5e..956c437 100644
  #ifdef ARCH_ARM64
  #include "Emu/CPU/Backends/AArch64/AArch64JIT.h"
  
-@@ -224,6 +250,41 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+@@ -224,6 +264,41 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
  	// Function chunk list for processing
  	std::vector<u32> m_function_queue;
  
@@ -6488,7 +6916,7 @@ index c444e5e..956c437 100644
  	// Add or get the function chunk
  	function_info* add_function(u32 addr)
  	{
-@@ -291,6 +352,23 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+@@ -291,6 +366,23 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
  		return &empl.first->second;
  	}
  
@@ -6512,7 +6940,7 @@ index c444e5e..956c437 100644
  	// Create tail call to the function chunk (non-tail calls are just out of question)
  	void tail_chunk(llvm::FunctionCallee callee, llvm::Value* base_pc = nullptr)
  	{
-@@ -700,10 +778,49 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+@@ -700,10 +792,49 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
  		return bitcast<f64[4]>(val);
  	}
  
@@ -6562,7 +6990,7 @@ index c444e5e..956c437 100644
  		const auto d = double_as_uint64(val);
  		const auto s = m_ir->CreateAnd(m_ir->CreateLShr(d, 32), 0x80000000);
  		const auto m = m_ir->CreateXor(m_ir->CreateLShr(d, 29), 0x40000000);
-@@ -715,6 +832,20 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+@@ -715,6 +846,20 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
  	{
  		ensure(val && val->getType() == get_type<u32[4]>());
  
@@ -6583,7 +7011,7 @@ index c444e5e..956c437 100644
  		const auto x = m_ir->CreateZExt(val, get_type<u64[4]>());
  
  #ifdef ARCH_X64
-@@ -772,6 +903,18 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
+@@ -772,6 +917,18 @@ class spu_llvm_recompiler : public spu_recompiler_base, public cpu_translator
  	// Expand 32-bit mask for xfloat values to 64-bit, 29 least significant bits are always zero
  	llvm::Value* conv_xfloat_mask(llvm::Value* val)
  	{
@@ -6602,7 +7030,7 @@ index c444e5e..956c437 100644
  		const auto d = m_ir->CreateZExt(val, get_type<u64[4]>());
  		const auto s = m_ir->CreateShl(m_ir->CreateAnd(d, 0x80000000), 32);
  		const auto e = m_ir->CreateLShr(m_ir->CreateAShr(m_ir->CreateShl(d, 33), 4), 1);
-@@ -1669,6 +1812,10 @@ public:
+@@ -1669,6 +1826,10 @@ public:
  		const u32 start0 = _func.entry_point;
  		const usz func_size = _func.data.size();
  
@@ -6613,7 +7041,7 @@ index c444e5e..956c437 100644
  		const auto add_loc = m_spurt->add_empty(std::move(_func));
  
  		if (!add_loc)
-@@ -1703,6 +1850,9 @@ public:
+@@ -1703,6 +1864,9 @@ public:
  			}
  		}
  
@@ -6623,7 +7051,7 @@ index c444e5e..956c437 100644
  		{
  			sha1_context ctx;
  			u8 output[20];
-@@ -1719,6 +1869,54 @@ public:
+@@ -1719,6 +1883,54 @@ public:
  			m_hash_start = hash_start;
  		}
  
@@ -6678,7 +7106,7 @@ index c444e5e..956c437 100644
  #ifdef ARCH_ARM64
  		m_use_tbl2 = !g_spu_llvm_compile_context || g_spu_llvm_compile_context->use_tbl2;
  
-@@ -1730,6 +1928,10 @@ public:
+@@ -1730,6 +1942,10 @@ public:
  
  		spu_log.notice("Building function 0x%x... (size %u, %s)", func.entry_point, func.data.size(), m_hash);
  
@@ -6689,7 +7117,7 @@ index c444e5e..956c437 100644
  		m_pos = func.lower_bound;
  		m_base = func.entry_point;
  		m_size = ::size32(func.data) * 4;
-@@ -1740,6 +1942,11 @@ public:
+@@ -1740,6 +1956,11 @@ public:
  
  		std::string function_log;
  
@@ -6701,7 +7129,7 @@ index c444e5e..956c437 100644
  		this->dump(func, function_log);
  		bool to_log_func = false;
  
-@@ -1773,8 +1980,12 @@ public:
+@@ -1773,8 +1994,12 @@ public:
  
  		m_engine->clearAllGlobalMappings();
  
@@ -6715,7 +7143,7 @@ index c444e5e..956c437 100644
  		_module->setTargetTriple(Triple(jit_compiler::triple2()));
  		_module->setDataLayout(m_jit.get_engine().getTargetMachine()->createDataLayout());
  		m_module = _module.get();
-@@ -1784,7 +1995,7 @@ public:
+@@ -1784,7 +2009,7 @@ public:
  		m_ir = &irb;
  
  		// Add entry function (contains only state/code check)
@@ -6724,7 +7152,7 @@ index c444e5e..956c437 100644
  		const auto main_arg2 = main_func->getArg(2);
  		main_func->setCallingConv(CallingConv::GHC);
  		set_function(main_func);
-@@ -2466,6 +2677,57 @@ public:
+@@ -2466,6 +2691,57 @@ public:
  
  		// Increase block counter with statistics
  		m_ir->SetInsertPoint(label_body);
@@ -6782,7 +7210,7 @@ index c444e5e..956c437 100644
  		const auto pbcount = spu_ptr(&spu_thread::block_counter);
  		m_ir->CreateStore(m_ir->CreateAdd(m_ir->CreateLoad(get_type<u64>(), pbcount), m_ir->getInt64(check_iterations)), pbcount);
  
-@@ -3835,6 +4097,8 @@ public:
+@@ -3835,6 +4111,8 @@ public:
  			m_function_table->eraseFromParent();
  		}
  
@@ -6791,27 +7219,65 @@ index c444e5e..956c437 100644
  		// Create the analysis managers.
  		// These must be declared in this order so that they are destroyed in the
  		// correct order due to inter-analysis-manager references.
-@@ -3863,18 +4127,66 @@ public:
- 		fpm.addPass(DSEPass());
- 		fpm.addPass(createFunctionToLoopPassAdaptor(LICMPass(LICMOptions()), true));
- 		fpm.addPass(ADCEPass());
+@@ -3856,25 +4134,98 @@ public:
+ 		pb.registerLoopAnalyses(lam);
+ 		pb.crossRegisterProxies(lam, fam, cgam, mam);
+ 
 +#ifdef __ORBIS__
-+		// PS4 (rpcs3): /data/rpcs3/spu-opt.txt adds InstCombine, GVN and another CFG/dead-code round
-+		// (upstream stops at the passes above to keep compiles short on a PC; here SPU code runs on
-+		// a 1.6 GHz CPU - TTT2's six SPURS threads take ~3.3 cores)
-+		// all games, or one: spu-opt-<title ID>.txt (DMC4 crashed with it, v01.86; TTT2's SPU load fell
-+		// 10-15%)
-+		static const bool s_spu_opt = fs::is_file(fs::get_config_dir() + "spu-opt.txt");
++		// PS4 (rpcs3): upstream stops at the baseline passes below to keep compiles short on a PC; here SPU
++		// code runs on a 1.6 GHz CPU - TTT2's six SPURS threads take ~3.3 cores, and its SPU load fell 10-15%
++		// with the earlier v01.86/v03.09 pass lists. Up to v03.11 these passes ran only with spu-opt.txt or
++		// spu-opt-<title ID>.txt; since v03.12 they run for every game. v03.13 replaces the hand-written list
++		// with LLVM's O2 function simplification pipeline (loop rotation, LICM, induction variable
++		// simplification, full unroll, GVN, InstCombine, AggressiveInstCombine, tail call elimination, DSE,
++		// ADCE and more). A game that crashes or stops with "Verification failed" turns them off with
++		// no-spu-opt-<title ID>.txt (all games: no-spu-opt.txt); it is read once per process. The pass list is
++		// part of key 1 below, so games with the passes off keep the upstream baseline key.
++		static const bool s_spu_opt_off = fs::is_file(fs::get_config_dir() + "no-spu-opt.txt");
 +		static const std::string s_title = Emu.GetTitleID();
-+		static const bool s_spu_opt_title = !s_title.empty() && fs::is_file(fs::get_config_dir() + "spu-opt-" + s_title + ".txt");
-+		if (s_spu_opt || s_spu_opt_title)
++		static const bool s_spu_opt_off_title = !s_title.empty() && fs::is_file(fs::get_config_dir() + "no-spu-opt-" + s_title + ".txt");
++		static const bool s_spu_opt = !s_spu_opt_off && !s_spu_opt_off_title;
++		static const bool s_spu_opt_logged = []()
 +		{
-+			fpm.addPass(InstCombinePass());
-+			fpm.addPass(GVNPass());
++			if (s_spu_opt_off)
++			{
++				ps4_trace("SPU extra passes: off (no-spu-opt.txt)");
++			}
++			else if (s_spu_opt_off_title)
++			{
++				ps4_trace("SPU extra passes: off (no-spu-opt-%s.txt)", s_title.c_str());
++			}
++			else
++			{
++				ps4_trace("SPU extra passes: on (LLVM O2 pipeline; no-spu-opt.txt or no-spu-opt-<title ID>.txt turns them off)");
++			}
++
++			return true;
++		}();
++		(void)s_spu_opt_logged;
++
++		FunctionPassManager fpm = s_spu_opt
++			? pb.buildFunctionSimplificationPipeline(llvm::OptimizationLevel::O2, llvm::ThinOrFullLTOPhase::None)
++			: FunctionPassManager{};
++
++		if (!s_spu_opt)
++#else
+ 		FunctionPassManager fpm;
+-		// Basic optimizations
+-		fpm.addPass(EarlyCSEPass(true));
+-		fpm.addPass(SimplifyCFGPass());
+-		fpm.addPass(DSEPass());
+-		fpm.addPass(createFunctionToLoopPassAdaptor(LICMPass(LICMOptions()), true));
+-		fpm.addPass(ADCEPass());
++#endif
++		{
++			// Basic optimizations (upstream; used when the extra passes are off)
++			fpm.addPass(EarlyCSEPass(true));
 +			fpm.addPass(SimplifyCFGPass());
++			fpm.addPass(DSEPass());
++			fpm.addPass(createFunctionToLoopPassAdaptor(LICMPass(LICMOptions()), true));
 +			fpm.addPass(ADCEPass());
 +		}
-+#endif
  
  		for (auto& f : *m_module)
  		{
@@ -6822,7 +7288,7 @@ index c444e5e..956c437 100644
 +		// PS4 (rpcs3, v02.83, "spu-obj-early", switch bit 45): the key of the IR as it stands now - translated, its
 +		// intrinsics replaced, LLVM's passes still to come. If this build has run its passes on this very IR before
 +		// and the object of what came out of them is on disk, that object is taken: no passes, no verification, no
-+		// second key (Emu/Cell/SPUHLE.cpp). The key covers what the passes are: the build and the passes switched on
++		// second key (Emu/Cell/SPUHLE.cpp). The key covers what the passes are: the code generator tag and the passes switched on
 +		const u64 ps4_tm1b = ps4_now_ns();
 +		// (decided once: a module the passes did not run on must not be compiled as it is)
 +		const bool ps4_obj_file_on = !g_cfg.core.spu_debug && ps4_spu_obj_on();
@@ -6837,7 +7303,7 @@ index c444e5e..956c437 100644
 +		if (ps4_obj_file_on && ps4_spu_obj_early_on())
 +		{
 +			ps4_ready = m_jit.ps4_obj_early(*_module, ps4_obj_file,
-+				fmt::format("%s|EarlyCSE SimplifyCFG DSE LICM ADCE%s", ps4_build_tag(), (s_spu_opt || s_spu_opt_title) ? " InstCombine GVN SimplifyCFG ADCE" : ""),
++				fmt::format("%s|%s", s_ps4_spu_obj_tag, s_spu_opt ? "LLVM-O2" : "EarlyCSE SimplifyCFG DSE LICM ADCE"),
 +				ps4_key1, &ps4_key1_ns);
 +			ps4_has_key1 = true;
 +		}
@@ -6861,7 +7327,7 @@ index c444e5e..956c437 100644
  		if (m_test_state->use_empty())
  		{
  			m_test_state->eraseFromParent();
-@@ -3898,12 +4210,26 @@ public:
+@@ -3898,12 +4249,26 @@ public:
  		std::string& llvm_log = function_log;
  		raw_string_ostream out(llvm_log);
  
@@ -6892,7 +7358,7 @@ index c444e5e..956c437 100644
  			out.flush();
  			spu_log.error("LLVM: Verification failed at 0x%x:\n%s", func.entry_point, llvm_log);
  
-@@ -3983,23 +4309,57 @@ public:
+@@ -3983,23 +4348,57 @@ public:
  				m_jit.fin();
  			}
  #else
@@ -6951,7 +7417,7 @@ index c444e5e..956c437 100644
  		// Install unconditionally, possibly replacing existing one from spu_fast
  		add_loc->compiled = fn;
  
-@@ -4593,7 +4953,30 @@ public:
+@@ -4593,7 +4992,30 @@ public:
  		if (res > 1500 && g_cfg.core.spu_loop_detection)
  		{
  			_spu->state += cpu_flag::wait;
@@ -6982,7 +7448,7 @@ index c444e5e..956c437 100644
  			static_cast<void>(_spu->test_stopped());
  		}
  
-@@ -4715,7 +5098,7 @@ public:
+@@ -4715,7 +5137,7 @@ public:
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
@@ -6991,7 +7457,7 @@ index c444e5e..956c437 100644
  				const auto timestamp = m_ir->CreateLoad(get_type<u64>(), spu_ptr(&spu_thread::ch_dec_start_timestamp));
  				const auto dec_value = m_ir->CreateLoad(get_type<u32>(), spu_ptr(&spu_thread::ch_dec_value));
  				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
-@@ -4864,7 +5247,17 @@ public:
+@@ -4864,7 +5286,17 @@ public:
  		}
  		}
  
@@ -7010,7 +7476,7 @@ index c444e5e..956c437 100644
  		{
  			switch (op.ra)
  			{
-@@ -5540,7 +5933,7 @@ public:
+@@ -5540,7 +5972,7 @@ public:
  #if defined(ARCH_X64) || defined(ARCH_ARM64)
  			if (utils::get_tsc_freq() && !(g_cfg.core.spu_loop_detection) && (g_cfg.core.clocks_scale == 100))
  			{
@@ -7019,7 +7485,7 @@ index c444e5e..956c437 100644
  				const auto tsc = m_ir->CreateCall(get_intrinsic(llvm::Intrinsic::readcyclecounter));
  				const auto tscx = m_ir->CreateMul(m_ir->CreateUDiv(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000));
  				const auto tscm = m_ir->CreateUDiv(m_ir->CreateMul(m_ir->CreateURem(tsc, m_ir->getInt64(utils::get_tsc_freq())), m_ir->getInt64(80000000)), m_ir->getInt64(utils::get_tsc_freq()));
-@@ -7542,7 +7935,7 @@ public:
+@@ -7542,7 +7974,7 @@ public:
  					{ 0x1011121314151617, 0x000102031c1d1e1f, &cpu_translator::get_type<u32[4]>, 3, 1 },
  					{ 0x1011121314151617, 0x18191a1b00010203, &cpu_translator::get_type<u32[4]>, 3, 0 },
  					{ 0x0001020304050607, 0x18191a1b1c1d1e1f, &cpu_translator::get_type<u64[2]>, 1, 1 },
@@ -7028,7 +7494,7 @@ index c444e5e..956c437 100644
  				};
  
  				// Check important constants from CWD-like constant generation instructions
-@@ -8573,7 +8966,7 @@ public:
+@@ -8573,7 +9005,7 @@ public:
  		return fma32x4(a, b, c, a_known, b_known);
  	}
  
@@ -7037,7 +7503,7 @@ index c444e5e..956c437 100644
  	{
  		const auto c_known = get_known_fp_class<2>(c, spu_zero_fp_classes);
  
-@@ -8595,6 +8988,23 @@ public:
+@@ -8595,6 +9027,23 @@ public:
  			return eval(fmuladd(a, b, c, true));
  		}
  
@@ -7061,7 +7527,7 @@ index c444e5e..956c437 100644
  		// Convert to doubles
  		const auto xa = fpcast<f64[4]>(a);
  		const auto xb = fpcast<f64[4]>(b);
-@@ -8633,7 +9043,7 @@ public:
+@@ -8633,7 +9082,7 @@ public:
  			const auto b_clamp = clamp_smax(b, b_known);
  			
  			a_known.fneg();
@@ -7070,7 +7536,7 @@ index c444e5e..956c437 100644
  		});
  
  		set_vr(op.rt4, fnms(get_vr<f32[4]>(op.ra), get_vr<f32[4]>(op.rb), get_vr<f32[4]>(op.rc)));
-@@ -9002,7 +9412,7 @@ public:
+@@ -9002,7 +9451,7 @@ public:
  				const auto a_clamp = clamp_smax(a, a_known);
  				const auto b_clamp = clamp_smax(b, b_known);
  
@@ -7079,7 +7545,7 @@ index c444e5e..956c437 100644
  			}
  			else
  			{
-@@ -9052,7 +9462,15 @@ public:
+@@ -9052,7 +9501,15 @@ public:
  			const auto base = (b & 0x007ffc00u) << 9; // Base fraction
  			const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
  			const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
@@ -7095,7 +7561,7 @@ index c444e5e..956c437 100644
  			const auto adjustment = comparison & (1 << 23); // exponent adjustement for negative bnew
  			const auto adjust_expo = (b & 0xff800000u) - adjustment;
  			const auto result_expo = clamp_smax(eval(bitcast<f32[4]>(adjust_expo)));
-@@ -9100,7 +9518,15 @@ public:
+@@ -9100,7 +9557,15 @@ public:
  				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
  				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
  				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
@@ -7111,7 +7577,7 @@ index c444e5e..956c437 100644
  				const auto adjust_expo = (fix_exponent | a_sign) - (comparison & (1 << 23)); // exponent adjustement for negative bnew
  				const auto result_expo = clamp_smax(eval(bitcast<f32[4]>(adjust_expo)));
  				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
-@@ -9131,7 +9557,15 @@ public:
+@@ -9131,7 +9596,15 @@ public:
  				const auto base = (b & 0x007ffc00u) << 9; // Base fraction
  				const auto ymul = (b & 0x3ff) * (a & 0x7ffff); // Step fraction * Y fraction (fixed point at 2^-32)
  				const auto comparison = bitcast<u32[4]>(sext<s32[4]>(ymul > base)); // Should exponent be adjusted?
@@ -7127,7 +7593,7 @@ index c444e5e..956c437 100644
  				const auto adjust_expo = final_exponent - (comparison & (1 << 23)); // exponent adjustement for negative bnew
  				const auto result_expo = clamp_positive_smax(eval(bitcast<f32[4]>(adjust_expo)));
  				return bitcast<f32[4]>(bitcast<u32[4]>(result_expo) | (bnew & 0x007fffffu)); // clamped overwrites mantissa
-@@ -9531,6 +9965,17 @@ public:
+@@ -9531,6 +10004,17 @@ public:
  
  	void LQR(spu_opcode_t op) //
  	{
@@ -7146,7 +7612,7 @@ index c444e5e..956c437 100644
  		addr.value = m_interp_magn ? m_ir->CreateZExt(m_interp_pc, get_type<u64>()) : get_pc_as_u64(m_pos);
  		addr = eval(((get_imm<u64>(op.i16, false) << 2) + addr) & (m_interp_magn ? 0x3fff0 : ~0xf));
 diff --git a/rpcs3/Emu/Cell/SPURecompiler.h b/rpcs3/Emu/Cell/SPURecompiler.h
-index cc03c8e..4a5a640 100644
+index cc03c8e9a..4a5a64077 100644
 --- a/rpcs3/Emu/Cell/SPURecompiler.h
 +++ b/rpcs3/Emu/Cell/SPURecompiler.h
 @@ -869,6 +869,10 @@ public:
@@ -7161,7 +7627,7 @@ index cc03c8e..4a5a640 100644
  	static void dispatch(spu_thread&, void*, u8* rip);
  
 diff --git a/rpcs3/Emu/Cell/SPUThread.cpp b/rpcs3/Emu/Cell/SPUThread.cpp
-index 9c80649..954914b 100644
+index 9c8064979..954914bbc 100644
 --- a/rpcs3/Emu/Cell/SPUThread.cpp
 +++ b/rpcs3/Emu/Cell/SPUThread.cpp
 @@ -1,4 +1,5 @@
@@ -7621,7 +8087,7 @@ index 9c80649..954914b 100644
  		thread_ctrl::wait_for_accurate(utils::aligned_div(+g_cfg.core.spu_wakeup_delay, div));
  }
 diff --git a/rpcs3/Emu/Cell/SPUThread.h b/rpcs3/Emu/Cell/SPUThread.h
-index b1f7017..40b01e1 100644
+index b1f701743..40b01e150 100644
 --- a/rpcs3/Emu/Cell/SPUThread.h
 +++ b/rpcs3/Emu/Cell/SPUThread.h
 @@ -275,7 +275,7 @@ public:
@@ -7654,7 +8120,7 @@ index b1f7017..40b01e1 100644
  {
  public:
 diff --git a/rpcs3/Emu/Cell/lv2/lv2.cpp b/rpcs3/Emu/Cell/lv2/lv2.cpp
-index 0308fb5..899a678 100644
+index 0308fb5d1..899a67858 100644
 --- a/rpcs3/Emu/Cell/lv2/lv2.cpp
 +++ b/rpcs3/Emu/Cell/lv2/lv2.cpp
 @@ -38,6 +38,10 @@
@@ -7693,7 +8159,7 @@ index 0308fb5..899a678 100644
  		else
 diff --git a/rpcs3/Emu/Cell/lv2/ps4_wait_trace.h b/rpcs3/Emu/Cell/lv2/ps4_wait_trace.h
 new file mode 100755
-index 0000000..d66736c
+index 000000000..d66736ceb
 --- /dev/null
 +++ b/rpcs3/Emu/Cell/lv2/ps4_wait_trace.h
 @@ -0,0 +1,380 @@
@@ -8078,7 +8544,7 @@ index 0000000..d66736c
 +
 +#endif
 diff --git a/rpcs3/Emu/Cell/lv2/sys_cond.cpp b/rpcs3/Emu/Cell/lv2/sys_cond.cpp
-index 1cc28a3..3ba73cd 100644
+index 1cc28a3b5..3ba73cd13 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_cond.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_cond.cpp
 @@ -411,6 +411,17 @@ error_code sys_cond_signal_to(ppu_thread& ppu, u32 cond_id, u32 thread_id)
@@ -8108,7 +8574,7 @@ index 1cc28a3..3ba73cd 100644
  			return { CELL_EPERM, thread_id };
  		}
 diff --git a/rpcs3/Emu/Cell/lv2/sys_event.cpp b/rpcs3/Emu/Cell/lv2/sys_event.cpp
-index b405788..310328a 100644
+index b405788ca..310328ac4 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_event.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_event.cpp
 @@ -1,4 +1,5 @@
@@ -8177,7 +8643,7 @@ index b405788..310328a 100644
  
  		std::lock_guard lock(queue.mutex);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_fs.cpp b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
-index bda5127..a9a3a92 100644
+index bda5127e0..a9a3a92a8 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_fs.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
 @@ -753,6 +753,14 @@ void lv2_file::wait_read(ppu_thread& ppu, u64 end)
@@ -8230,7 +8696,7 @@ index bda5127..a9a3a92 100644
  		const u64 nwrite = file.write(+local_buf.data(), block);
  		result += nwrite;
 diff --git a/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp b/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp
-index 37715cb..c07c343 100644
+index 37715cb7e..c07c3434c 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_net/network_context.cpp
 @@ -322,6 +322,12 @@ void p2p_thread::operator()()
@@ -8247,7 +8713,7 @@ index 37715cb..c07c343 100644
  		{
  			sys_net.error("[P2P] Error poll on master P2P socket: %d", get_last_error(false));
 diff --git a/rpcs3/Emu/Cell/lv2/sys_net/sys_net_helpers.cpp b/rpcs3/Emu/Cell/lv2/sys_net/sys_net_helpers.cpp
-index 6bc0332..560163b 100644
+index 6bc03320c..560163b53 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_net/sys_net_helpers.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_net/sys_net_helpers.cpp
 @@ -57,6 +57,16 @@ sys_net_error convert_error(bool is_blocking, int native_error, [[maybe_unused]]
@@ -8268,7 +8734,7 @@ index 6bc0332..560163b 100644
  		ERROR_CASE(EBADF);
  		ERROR_CASE(EACCES);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_ppu_thread.cpp b/rpcs3/Emu/Cell/lv2/sys_ppu_thread.cpp
-index e5c556d..c990d1f 100644
+index e5c556d3b..c990d1f89 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_ppu_thread.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_ppu_thread.cpp
 @@ -1,4 +1,5 @@
@@ -8289,7 +8755,7 @@ index e5c556d..c990d1f 100644
  
  	const s32 success = lv2_obj::yield(ppu) ? CELL_OK : CELL_CANCEL;
 diff --git a/rpcs3/Emu/Cell/lv2/sys_process.cpp b/rpcs3/Emu/Cell/lv2/sys_process.cpp
-index 614b1f3..98f58a4 100644
+index 614b1f3fe..98f58a41e 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_process.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_process.cpp
 @@ -431,6 +431,10 @@ void _sys_process_exit2(ppu_thread& ppu, s32 status, vm::ptr<sys_exit2_param> ar
@@ -8320,7 +8786,7 @@ index 614b1f3..98f58a4 100644
  
  		if (Emu.GetCat() == "DG" || Emu.GetCat() == "GD")
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
-index 3598e91..6ddf4dd 100644
+index 3598e9194..6ddf4dd55 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 @@ -472,6 +472,27 @@ error_code sys_rsx_context_allocate(cpu_thread& cpu, vm::ptr<u32> context_id, vm
@@ -8352,7 +8818,7 @@ index 3598e91..6ddf4dd 100644
  	render->current_display_buffer = 0;
  	render->label_addr = vm::cast(*lpar_reports);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp b/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp
-index 10ac8aa..dd24f1e 100644
+index 10ac8aa83..dd24f1e06 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp
 @@ -2027,6 +2027,12 @@ void rsxaudio_periodic_tmr::sched_timer()
@@ -8440,7 +8906,7 @@ index 10ac8aa..dd24f1e 100644
  #error "Implement"
  #endif
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.h b/rpcs3/Emu/Cell/lv2/sys_rsxaudio.h
-index 5801535..034271f 100644
+index 58015352f..034271f3a 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.h
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsxaudio.h
 @@ -1,5 +1,9 @@
@@ -8467,7 +8933,7 @@ index 5801535..034271f 100644
  #error "Implement"
  #endif
 diff --git a/rpcs3/Emu/Cell/lv2/sys_spu.cpp b/rpcs3/Emu/Cell/lv2/sys_spu.cpp
-index 62d986e..3b00faf 100644
+index 62d986e05..3b00fafef 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_spu.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_spu.cpp
 @@ -1,7 +1,9 @@
@@ -8669,7 +9135,7 @@ index 62d986e..3b00faf 100644
  
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/lv2/sys_ss.cpp b/rpcs3/Emu/Cell/lv2/sys_ss.cpp
-index d59a6de..2b73d06 100644
+index d59a6de66..2b73d0641 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_ss.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_ss.cpp
 @@ -17,6 +17,10 @@
@@ -8699,7 +9165,7 @@ index d59a6de..2b73d06 100644
  	fs::file rnd{"/dev/urandom"};
  
 diff --git a/rpcs3/Emu/Cell/lv2/sys_time.cpp b/rpcs3/Emu/Cell/lv2/sys_time.cpp
-index a71a11b..c0022bb 100644
+index a71a11ba3..c0022bb7a 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_time.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_time.cpp
 @@ -12,6 +12,19 @@
@@ -8762,7 +9228,7 @@ index a71a11b..c0022bb 100644
  	{
  		const u64 tsc = utils::get_tsc();
 diff --git a/rpcs3/Emu/Cell/lv2/sys_timer.cpp b/rpcs3/Emu/Cell/lv2/sys_timer.cpp
-index e65fa10..8d0cb1a 100644
+index e65fa1043..8d0cb1a3b 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_timer.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_timer.cpp
 @@ -1,4 +1,5 @@
@@ -8814,7 +9280,7 @@ index e65fa10..8d0cb1a 100644
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/ps4_ppu_live.h b/rpcs3/Emu/Cell/ps4_ppu_live.h
 new file mode 100644
-index 0000000..a5bdcf4
+index 000000000..a5bdcf4b3
 --- /dev/null
 +++ b/rpcs3/Emu/Cell/ps4_ppu_live.h
 @@ -0,0 +1,693 @@
@@ -9512,7 +9978,7 @@ index 0000000..a5bdcf4
 +	}
 +}
 diff --git a/rpcs3/Emu/Io/PadHandler.cpp b/rpcs3/Emu/Io/PadHandler.cpp
-index a711d62..b8e495d 100644
+index a711d628e..b8e495d0a 100644
 --- a/rpcs3/Emu/Io/PadHandler.cpp
 +++ b/rpcs3/Emu/Io/PadHandler.cpp
 @@ -671,7 +671,20 @@ void PadHandlerBase::get_mapping(const pad_ensemble& binding)
@@ -9537,7 +10003,7 @@ index a711d62..b8e495d 100644
  	// Find out if special buttons are pressed (introduced by RPCS3).
  	// These buttons will have a delay of one cycle, but whatever.
 diff --git a/rpcs3/Emu/Io/PadHandler.h b/rpcs3/Emu/Io/PadHandler.h
-index 5019ebf..a2267fb 100644
+index 5019ebfe0..a2267fbf1 100644
 --- a/rpcs3/Emu/Io/PadHandler.h
 +++ b/rpcs3/Emu/Io/PadHandler.h
 @@ -345,6 +345,12 @@ private:
@@ -9554,7 +10020,7 @@ index 5019ebf..a2267fb 100644
  
  	void get_orientation(const pad_ensemble& binding) const;
 diff --git a/rpcs3/Emu/Io/pad_config.cpp b/rpcs3/Emu/Io/pad_config.cpp
-index 7d042bd..e814455 100644
+index 7d042bddb..e8144550d 100644
 --- a/rpcs3/Emu/Io/pad_config.cpp
 +++ b/rpcs3/Emu/Io/pad_config.cpp
 @@ -169,6 +169,21 @@ bool cfg_input::load(const std::string& title_id, const std::string& config_file
@@ -9580,7 +10046,7 @@ index 7d042bd..e814455 100644
  	input_log.notice("Input configuration empty. Adding default keyboard pad handler");
  	player[0]->handler.from_string(fmt::format("%s", pad_handler::keyboard));
 diff --git a/rpcs3/Emu/Io/pad_config.h b/rpcs3/Emu/Io/pad_config.h
-index 86779c0..0f02a69 100644
+index 86779c085..0f02a696a 100644
 --- a/rpcs3/Emu/Io/pad_config.h
 +++ b/rpcs3/Emu/Io/pad_config.h
 @@ -174,10 +174,18 @@ struct cfg_player final : cfg::node
@@ -9603,7 +10069,7 @@ index 86779c0..0f02a69 100644
  	cfg_player player6{ this, "Player 6 Input", pad_handler::null };
  	cfg_player player7{ this, "Player 7 Input", pad_handler::null };
 diff --git a/rpcs3/Emu/Memory/vm.cpp b/rpcs3/Emu/Memory/vm.cpp
-index 92d3b45..9a69b43 100644
+index 92d3b45d8..9a69b432b 100644
 --- a/rpcs3/Emu/Memory/vm.cpp
 +++ b/rpcs3/Emu/Memory/vm.cpp
 @@ -24,6 +24,12 @@ LOG_CHANNEL(vm_log, "VM");
@@ -9707,7 +10173,7 @@ index 92d3b45..9a69b43 100644
  #endif
  
 diff --git a/rpcs3/Emu/NP/np_handler.cpp b/rpcs3/Emu/NP/np_handler.cpp
-index c734606..77eb095 100644
+index c7346061a..77eb095d0 100644
 --- a/rpcs3/Emu/NP/np_handler.cpp
 +++ b/rpcs3/Emu/NP/np_handler.cpp
 @@ -38,7 +38,7 @@
@@ -9732,7 +10198,7 @@ index c734606..77eb095 100644
  
  		if (getifaddrs(&ifap) == 0)
 diff --git a/rpcs3/Emu/RSX/Common/texture_cache.h b/rpcs3/Emu/RSX/Common/texture_cache.h
-index 942bb7e..813b6d6 100644
+index 942bb7ebf..813b6d6e8 100644
 --- a/rpcs3/Emu/RSX/Common/texture_cache.h
 +++ b/rpcs3/Emu/RSX/Common/texture_cache.h
 @@ -725,6 +725,26 @@ namespace rsx
@@ -9853,7 +10319,7 @@ index 942bb7e..813b6d6 100644
  		{
  			return m_texture_upload_calls_this_frame;
 diff --git a/rpcs3/Emu/RSX/Common/texture_cache_utils.h b/rpcs3/Emu/RSX/Common/texture_cache_utils.h
-index 797ca56..a30f29b 100644
+index 797ca562a..a30f29b18 100644
 --- a/rpcs3/Emu/RSX/Common/texture_cache_utils.h
 +++ b/rpcs3/Emu/RSX/Common/texture_cache_utils.h
 @@ -10,6 +10,10 @@
@@ -10027,7 +10493,7 @@ index 797ca56..a30f29b 100644
  			{
  				AUDIT(!is_locked());
 diff --git a/rpcs3/Emu/RSX/Core/RSXContext.h b/rpcs3/Emu/RSX/Core/RSXContext.h
-index e09d31c..311e1bd 100644
+index e09d31c7a..311e1bd6a 100644
 --- a/rpcs3/Emu/RSX/Core/RSXContext.h
 +++ b/rpcs3/Emu/RSX/Core/RSXContext.h
 @@ -35,6 +35,21 @@ namespace rsx
@@ -10053,7 +10519,7 @@ index e09d31c..311e1bd 100644
  		GcmZcullInfo zculls[gcm::limits::zculls_count];
  
 diff --git a/rpcs3/Emu/RSX/Core/RSXDisplay.h b/rpcs3/Emu/RSX/Core/RSXDisplay.h
-index 6a04374..8b455e6 100644
+index 6a04374e1..8b455e643 100644
 --- a/rpcs3/Emu/RSX/Core/RSXDisplay.h
 +++ b/rpcs3/Emu/RSX/Core/RSXDisplay.h
 @@ -64,9 +64,95 @@ namespace rsx
@@ -10153,7 +10619,7 @@ index 6a04374..8b455e6 100644
  	{
  		u64 preempt_count;
 diff --git a/rpcs3/Emu/RSX/Core/RSXDrawCommands.cpp b/rpcs3/Emu/RSX/Core/RSXDrawCommands.cpp
-index 9610a7d..608ca04 100644
+index 9610a7d39..608ca0466 100644
 --- a/rpcs3/Emu/RSX/Core/RSXDrawCommands.cpp
 +++ b/rpcs3/Emu/RSX/Core/RSXDrawCommands.cpp
 @@ -1,4 +1,7 @@
@@ -10179,7 +10645,7 @@ index 9610a7d..608ca04 100644
  				persistent += data_size;
  			}
 diff --git a/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp b/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp
-index ab811eb..387ad7f 100644
+index ab811eb2b..387ad7f5d 100644
 --- a/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp
 +++ b/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp
 @@ -31,7 +31,12 @@ namespace rsx
@@ -10196,7 +10662,7 @@ index ab811eb..387ad7f 100644
  			u32 count = std::min<u32>({ fifo_args_cnt, fifo_read_limit, method_range });
  
 diff --git a/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp b/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp
-index 705c22b..04c2fb4 100644
+index 705c22b95..04c2fb495 100644
 --- a/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp
 +++ b/rpcs3/Emu/RSX/NV47/HW/nv406e.cpp
 @@ -5,6 +5,11 @@
@@ -10262,7 +10728,7 @@ index 705c22b..04c2fb4 100644
  				utils::spin_on_cacheline_once(atomic_sema, sema, 100);
  			}
 diff --git a/rpcs3/Emu/RSX/NV47/HW/nv4097.cpp b/rpcs3/Emu/RSX/NV47/HW/nv4097.cpp
-index 9ef0dfd..0d2a240 100644
+index 9ef0dfd3a..0d2a2405a 100644
 --- a/rpcs3/Emu/RSX/NV47/HW/nv4097.cpp
 +++ b/rpcs3/Emu/RSX/NV47/HW/nv4097.cpp
 @@ -10,6 +10,11 @@
@@ -10343,7 +10809,7 @@ index 9ef0dfd..0d2a240 100644
  			REGS(ctx)->transform_program_load_set(load_pos + ((rcount + index % 4) / 4));
  
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.cpp b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.cpp
-index 25bb780..5f86021 100644
+index 25bb78081..5f8602107 100644
 --- a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.cpp
 @@ -5,6 +5,17 @@
@@ -10406,7 +10872,7 @@ index 25bb780..5f86021 100644
  			fade_animation.apply(result);
  
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.h b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.h
-index 3ddebe1..26e4215 100644
+index 3ddebe153..26e421530 100644
 --- a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.h
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture.h
 @@ -23,6 +23,7 @@ namespace rsx
@@ -10418,7 +10884,7 @@ index 3ddebe1..26e4215 100644
  			animation_color_interpolate fade_animation{};
  		};
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.cpp b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.cpp
-index 100d27d..8cd992e 100644
+index 100d27d98..8cd992e45 100644
 --- a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.cpp
 @@ -388,6 +388,16 @@ namespace rsx
@@ -10439,7 +10905,7 @@ index 100d27d..8cd992e 100644
  				(!m_tiles.empty() && m_grid && !m_grid->is_compiled()) ||
  				(m_details && m_details->is_visible()))
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.h b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.h
-index 40f6a1a..19e989d 100644
+index 40f6a1a24..19e989da9 100644
 --- a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.h
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_game_grid.h
 @@ -41,6 +41,9 @@ namespace rsx
@@ -10461,7 +10927,7 @@ index 40f6a1a..19e989d 100644
  	}
  }
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_main_menu.cpp b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_main_menu.cpp
-index 5b6a06e..2587cd0 100644
+index 5b6a06e60..2587cd043 100644
 --- a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_main_menu.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_main_menu.cpp
 @@ -1,6 +1,9 @@
@@ -10498,7 +10964,7 @@ index 5b6a06e..2587cd0 100644
  
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_packages.cpp b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_packages.cpp
 new file mode 100644
-index 0000000..a83e2ad
+index 000000000..a83e2adea
 --- /dev/null
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_packages.cpp
 @@ -0,0 +1,187 @@
@@ -10691,7 +11157,7 @@ index 0000000..a83e2ad
 +}
 diff --git a/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_packages.h b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_packages.h
 new file mode 100644
-index 0000000..bd5057c
+index 000000000..bd5057c8e
 --- /dev/null
 +++ b/rpcs3/Emu/RSX/Overlays/BigPicture/overlay_big_picture_packages.h
 @@ -0,0 +1,54 @@
@@ -10750,7 +11216,7 @@ index 0000000..bd5057c
 +	}
 +}
 diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.cpp b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.cpp
-index 0a9e45a..cedd05b 100644
+index 0a9e45ace..cedd05b21 100644
 --- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.cpp
 @@ -7,6 +7,10 @@
@@ -10791,7 +11257,7 @@ index 0a9e45a..cedd05b 100644
  			fade_animation.apply(result);
  
 diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.h b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.h
-index ddd0029..dd1269e 100644
+index ddd002989..dd1269eeb 100644
 --- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.h
 +++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu.h
 @@ -25,6 +25,7 @@ namespace rsx
@@ -10803,7 +11269,7 @@ index ddd0029..dd1269e 100644
  			animation_color_interpolate fade_animation{};
  		};
 diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
-index 683e6db..efd650e 100644
+index 683e6dbec..efd650ecb 100644
 --- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
 @@ -2,6 +2,10 @@
@@ -10851,7 +11317,7 @@ index 683e6db..efd650e 100644
  			apply_layout();
  		}
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_fonts.h b/rpcs3/Emu/RSX/Overlays/overlay_fonts.h
-index 8bdd3df..a60f4d8 100644
+index 8bdd3df5c..a60f4d885 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_fonts.h
 +++ b/rpcs3/Emu/RSX/Overlays/overlay_fonts.h
 @@ -4,6 +4,7 @@
@@ -10876,7 +11342,7 @@ index 8bdd3df..a60f4d8 100644
  					m_instance = new fontmgr;
  
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp b/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
-index 4467bb2..2e0683f 100644
+index 4467bb21d..2e0683f2e 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
 @@ -12,6 +12,79 @@
@@ -11002,7 +11468,7 @@ index 4467bb2..2e0683f 100644
  
  				if (perf_text.empty())
 diff --git a/rpcs3/Emu/RSX/Program/ProgramStateCache.h b/rpcs3/Emu/RSX/Program/ProgramStateCache.h
-index e1bdc88..54d6db8 100644
+index e1bdc8852..54d6db826 100644
 --- a/rpcs3/Emu/RSX/Program/ProgramStateCache.h
 +++ b/rpcs3/Emu/RSX/Program/ProgramStateCache.h
 @@ -12,6 +12,12 @@
@@ -11130,7 +11596,7 @@ index e1bdc88..54d6db8 100644
  	}
  };
 diff --git a/rpcs3/Emu/RSX/Program/SPIRVCommon.cpp b/rpcs3/Emu/RSX/Program/SPIRVCommon.cpp
-index c33f73b..15868c9 100644
+index c33f73b7a..15868c9d5 100644
 --- a/rpcs3/Emu/RSX/Program/SPIRVCommon.cpp
 +++ b/rpcs3/Emu/RSX/Program/SPIRVCommon.cpp
 @@ -24,6 +24,412 @@
@@ -11603,7 +12069,7 @@ index c33f73b..15868c9 100644
  	{
  		glslang::InitializeProcess();
 diff --git a/rpcs3/Emu/RSX/RSXFIFO.cpp b/rpcs3/Emu/RSX/RSXFIFO.cpp
-index bc04cb6..a27ca66 100644
+index bc04cb611..a27ca662f 100644
 --- a/rpcs3/Emu/RSX/RSXFIFO.cpp
 +++ b/rpcs3/Emu/RSX/RSXFIFO.cpp
 @@ -11,6 +11,8 @@
@@ -13743,7 +14209,7 @@ index bc04cb6..a27ca66 100644
  }
 +#endif
 diff --git a/rpcs3/Emu/RSX/RSXFIFO.h b/rpcs3/Emu/RSX/RSXFIFO.h
-index 007b71d..f449bfe 100644
+index 007b71d99..f449bfeeb 100644
 --- a/rpcs3/Emu/RSX/RSXFIFO.h
 +++ b/rpcs3/Emu/RSX/RSXFIFO.h
 @@ -7,6 +7,11 @@
@@ -13821,7 +14287,7 @@ index 007b71d..f449bfe 100644
  	}
  }
 diff --git a/rpcs3/Emu/RSX/RSXOffload.cpp b/rpcs3/Emu/RSX/RSXOffload.cpp
-index 9c711e5..7620ca3 100644
+index 9c711e552..7620ca364 100644
 --- a/rpcs3/Emu/RSX/RSXOffload.cpp
 +++ b/rpcs3/Emu/RSX/RSXOffload.cpp
 @@ -9,8 +9,17 @@
@@ -14204,7 +14670,7 @@ index 9c711e5..7620ca3 100644
  			{
  				rsxthr->on_semaphore_acquire_wait();
 diff --git a/rpcs3/Emu/RSX/RSXOffload.h b/rpcs3/Emu/RSX/RSXOffload.h
-index 6e1e5d7..8c928d1 100644
+index 6e1e5d747..8c928d141 100644
 --- a/rpcs3/Emu/RSX/RSXOffload.h
 +++ b/rpcs3/Emu/RSX/RSXOffload.h
 @@ -81,6 +81,10 @@ namespace rsx
@@ -14219,7 +14685,7 @@ index 6e1e5d7..8c928d1 100644
  		// Fault recovery
  		utils::address_range32 get_fault_range(bool writing) const;
 diff --git a/rpcs3/Emu/RSX/RSXThread.cpp b/rpcs3/Emu/RSX/RSXThread.cpp
-index cae6685..e0a800b 100644
+index cae668571..e0a800bab 100644
 --- a/rpcs3/Emu/RSX/RSXThread.cpp
 +++ b/rpcs3/Emu/RSX/RSXThread.cpp
 @@ -52,6 +52,193 @@ extern atomic_t<u32> g_lv2_preempts_taken;
@@ -15049,7 +15515,7 @@ index cae6685..e0a800b 100644
  
  	f64 thread::get_cached_display_refresh_rate()
 diff --git a/rpcs3/Emu/RSX/RSXThread.h b/rpcs3/Emu/RSX/RSXThread.h
-index ea0742b..4414855 100644
+index ea0742bbd..441485525 100644
 --- a/rpcs3/Emu/RSX/RSXThread.h
 +++ b/rpcs3/Emu/RSX/RSXThread.h
 @@ -115,6 +115,15 @@ namespace rsx
@@ -15109,7 +15575,7 @@ index ea0742b..4414855 100644
  		thread& operator=(const thread&) = delete;
  		void save(utils::serial& ar);
 diff --git a/rpcs3/Emu/RSX/VK/VKCommandStream.cpp b/rpcs3/Emu/RSX/VK/VKCommandStream.cpp
-index 4925d88..a7e712b 100644
+index 4925d8830..a7e712b67 100644
 --- a/rpcs3/Emu/RSX/VK/VKCommandStream.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKCommandStream.cpp
 @@ -9,6 +9,10 @@
@@ -15144,7 +15610,7 @@ index 4925d88..a7e712b 100644
  		// Signal fence
  		submit_info.pfence->signal_flushed();
 diff --git a/rpcs3/Emu/RSX/VK/VKCommandStream.h b/rpcs3/Emu/RSX/VK/VKCommandStream.h
-index 72c0fee..fe513d7 100644
+index 72c0fee56..fe513d735 100644
 --- a/rpcs3/Emu/RSX/VK/VKCommandStream.h
 +++ b/rpcs3/Emu/RSX/VK/VKCommandStream.h
 @@ -10,6 +10,9 @@ namespace vk
@@ -15158,7 +15624,7 @@ index 72c0fee..fe513d7 100644
  
  	struct submit_packet
 diff --git a/rpcs3/Emu/RSX/VK/VKDraw.cpp b/rpcs3/Emu/RSX/VK/VKDraw.cpp
-index 0f38746..ee1bc11 100644
+index 0f387462b..ee1bc117e 100644
 --- a/rpcs3/Emu/RSX/VK/VKDraw.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKDraw.cpp
 @@ -1,4 +1,7 @@
@@ -15767,7 +16233,7 @@ index 0f38746..ee1bc11 100644
 +	PS4_DRAW_ONLY(ps4_draw_tail);
  }
 diff --git a/rpcs3/Emu/RSX/VK/VKGSRender.cpp b/rpcs3/Emu/RSX/VK/VKGSRender.cpp
-index 929b70d..15778f9 100644
+index 929b70d9c..15778f9e1 100644
 --- a/rpcs3/Emu/RSX/VK/VKGSRender.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKGSRender.cpp
 @@ -25,6 +25,22 @@
@@ -16226,7 +16692,7 @@ index 929b70d..15778f9 100644
  
  	VkPipelineStageFlags dst_stage;
 diff --git a/rpcs3/Emu/RSX/VK/VKGSRender.h b/rpcs3/Emu/RSX/VK/VKGSRender.h
-index 6b7ea5a..f1c9b4f 100644
+index 6b7ea5af1..f1c9b4fed 100644
 --- a/rpcs3/Emu/RSX/VK/VKGSRender.h
 +++ b/rpcs3/Emu/RSX/VK/VKGSRender.h
 @@ -71,6 +71,10 @@ private:
@@ -16257,7 +16723,7 @@ index 6b7ea5a..f1c9b4f 100644
  	//Vulkan internals
  	std::unique_ptr<vk::query_pool_manager> m_occlusion_query_manager;
 diff --git a/rpcs3/Emu/RSX/VK/VKGSRenderTypes.hpp b/rpcs3/Emu/RSX/VK/VKGSRenderTypes.hpp
-index f817fe3..f0a86dc 100644
+index f817fe363..f0a86dcb3 100644
 --- a/rpcs3/Emu/RSX/VK/VKGSRenderTypes.hpp
 +++ b/rpcs3/Emu/RSX/VK/VKGSRenderTypes.hpp
 @@ -181,6 +181,11 @@ namespace vk
@@ -16273,7 +16739,7 @@ index f817fe3..f0a86dc 100644
  		data_heap_manager::managed_heap_snapshot_t heap_snapshot;
  		u64 last_frame_sync_time = 0;
 diff --git a/rpcs3/Emu/RSX/VK/VKHelpers.cpp b/rpcs3/Emu/RSX/VK/VKHelpers.cpp
-index 4a3bfc1..d63a859 100644
+index 4a3bfc1c9..d63a85927 100644
 --- a/rpcs3/Emu/RSX/VK/VKHelpers.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKHelpers.cpp
 @@ -12,6 +12,10 @@
@@ -16351,7 +16817,7 @@ index 4a3bfc1..d63a859 100644
  	{
  		return g_drv_strict_query_scopes;
 diff --git a/rpcs3/Emu/RSX/VK/VKHelpers.h b/rpcs3/Emu/RSX/VK/VKHelpers.h
-index 6cbb33c..fd32b9e 100644
+index 6cbb33c39..fd32b9ea4 100644
 --- a/rpcs3/Emu/RSX/VK/VKHelpers.h
 +++ b/rpcs3/Emu/RSX/VK/VKHelpers.h
 @@ -54,6 +54,8 @@ namespace vk
@@ -16364,7 +16830,7 @@ index 6cbb33c..fd32b9e 100644
  	bool force_reuse_query_pools();
  	VkFlags get_heap_compatible_buffer_types();
 diff --git a/rpcs3/Emu/RSX/VK/VKPipelineCompiler.cpp b/rpcs3/Emu/RSX/VK/VKPipelineCompiler.cpp
-index 5621c65..ec468c6 100644
+index 5621c6519..ec468c672 100644
 --- a/rpcs3/Emu/RSX/VK/VKPipelineCompiler.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKPipelineCompiler.cpp
 @@ -7,6 +7,16 @@
@@ -16554,7 +17020,7 @@ index 5621c65..ec468c6 100644
  		{
  			vkDestroyPipelineCache(*g_render_device, g_pipeline_cache, nullptr);
 diff --git a/rpcs3/Emu/RSX/VK/VKPipelineCompiler.h b/rpcs3/Emu/RSX/VK/VKPipelineCompiler.h
-index c9bed75..d3c2d1b 100644
+index c9bed759b..d3c2d1be4 100644
 --- a/rpcs3/Emu/RSX/VK/VKPipelineCompiler.h
 +++ b/rpcs3/Emu/RSX/VK/VKPipelineCompiler.h
 @@ -219,6 +219,10 @@ namespace vk
@@ -16569,7 +17035,7 @@ index c9bed75..d3c2d1b 100644
  
  namespace rpcs3
 diff --git a/rpcs3/Emu/RSX/VK/VKPresent.cpp b/rpcs3/Emu/RSX/VK/VKPresent.cpp
-index c1db90a..ae976ec 100644
+index c1db90ad0..ae976ec25 100644
 --- a/rpcs3/Emu/RSX/VK/VKPresent.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKPresent.cpp
 @@ -11,6 +11,11 @@
@@ -16765,7 +17231,7 @@ index c1db90a..ae976ec 100644
  
  	m_frame_stats.flip_time = m_profiler.duration();
 diff --git a/rpcs3/Emu/RSX/VK/VKTextureCache.cpp b/rpcs3/Emu/RSX/VK/VKTextureCache.cpp
-index 0ecf55d..e9f096a 100644
+index 0ecf55dd9..e9f096a9a 100644
 --- a/rpcs3/Emu/RSX/VK/VKTextureCache.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKTextureCache.cpp
 @@ -1197,7 +1197,7 @@ namespace vk
@@ -16787,7 +17253,7 @@ index 0ecf55d..e9f096a 100644
  	}
  
 diff --git a/rpcs3/Emu/RSX/VK/VKVertexBuffers.cpp b/rpcs3/Emu/RSX/VK/VKVertexBuffers.cpp
-index 7910f8f..ecb83e0 100644
+index 7910f8f23..ecb83e0e6 100644
 --- a/rpcs3/Emu/RSX/VK/VKVertexBuffers.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKVertexBuffers.cpp
 @@ -1,4 +1,7 @@
@@ -16825,7 +17291,7 @@ index 7910f8f..ecb83e0 100644
  	if (required.first && required.second && volatile_offset > persistent_offset)
  	{
 diff --git a/rpcs3/Emu/RSX/VK/VKVertexProgram.cpp b/rpcs3/Emu/RSX/VK/VKVertexProgram.cpp
-index fef536e..9586878 100644
+index fef536e61..958687813 100644
 --- a/rpcs3/Emu/RSX/VK/VKVertexProgram.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKVertexProgram.cpp
 @@ -428,7 +428,16 @@ void VKVertexDecompilerThread::insertMainEnd(std::stringstream& OS)
@@ -16855,7 +17321,7 @@ index fef536e..9586878 100644
  	vk_prog->SetInputs(inputs);
  }
 diff --git a/rpcs3/Emu/RSX/VK/VKVertexProgram.h b/rpcs3/Emu/RSX/VK/VKVertexProgram.h
-index d6ef36c..e307e11 100644
+index d6ef36cdf..e307e11ec 100644
 --- a/rpcs3/Emu/RSX/VK/VKVertexProgram.h
 +++ b/rpcs3/Emu/RSX/VK/VKVertexProgram.h
 @@ -19,6 +19,7 @@ struct VKVertexDecompilerThread : public VertexProgramDecompiler
@@ -16867,7 +17333,7 @@ index d6ef36c..e307e11 100644
  	m_device_props;
  
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/descriptors.h b/rpcs3/Emu/RSX/VK/vkutils/descriptors.h
-index e169caa..fdeae0d 100644
+index e169caaa4..fdeae0d86 100644
 --- a/rpcs3/Emu/RSX/VK/vkutils/descriptors.h
 +++ b/rpcs3/Emu/RSX/VK/vkutils/descriptors.h
 @@ -95,7 +95,15 @@ namespace vk
@@ -16887,7 +17353,7 @@ index e169caa..fdeae0d 100644
  		static constexpr size_t m_pool_size = max_cache_size + max_overflow_size;
  
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/instance.cpp b/rpcs3/Emu/RSX/VK/vkutils/instance.cpp
-index e59c249..5c43bce 100644
+index e59c24948..5c43bce80 100644
 --- a/rpcs3/Emu/RSX/VK/vkutils/instance.cpp
 +++ b/rpcs3/Emu/RSX/VK/vkutils/instance.cpp
 @@ -158,6 +158,9 @@ namespace vk
@@ -16901,7 +17367,7 @@ index e59c249..5c43bce 100644
  			bool found_surface_ext = false;
  #ifdef HAVE_X11
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/swapchain.h b/rpcs3/Emu/RSX/VK/vkutils/swapchain.h
-index f5128fc..410850c 100644
+index f5128fc48..410850cbc 100644
 --- a/rpcs3/Emu/RSX/VK/vkutils/swapchain.h
 +++ b/rpcs3/Emu/RSX/VK/vkutils/swapchain.h
 @@ -4,6 +4,8 @@
@@ -16915,7 +17381,7 @@ index f5128fc..410850c 100644
  #else // Both linux and BSD families
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/swapchain_ps4.hpp b/rpcs3/Emu/RSX/VK/vkutils/swapchain_ps4.hpp
 new file mode 100644
-index 0000000..802f9da
+index 000000000..802f9da0d
 --- /dev/null
 +++ b/rpcs3/Emu/RSX/VK/vkutils/swapchain_ps4.hpp
 @@ -0,0 +1,26 @@
@@ -16946,7 +17412,7 @@ index 0000000..802f9da
 +#endif
 +}
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/sync.cpp b/rpcs3/Emu/RSX/VK/vkutils/sync.cpp
-index 4041f4f..1caacd0 100644
+index 4041f4fa0..1caacd0ee 100644
 --- a/rpcs3/Emu/RSX/VK/vkutils/sync.cpp
 +++ b/rpcs3/Emu/RSX/VK/vkutils/sync.cpp
 @@ -12,6 +12,10 @@
@@ -16988,7 +17454,7 @@ index 4041f4f..1caacd0 100644
  
  		if (timeout)
 diff --git a/rpcs3/Emu/RSX/display.h b/rpcs3/Emu/RSX/display.h
-index 191a111..fdc5e71 100644
+index 191a111e7..fdc5e7135 100644
 --- a/rpcs3/Emu/RSX/display.h
 +++ b/rpcs3/Emu/RSX/display.h
 @@ -19,6 +19,8 @@ using Window  = unsigned long;
@@ -17001,7 +17467,7 @@ index 191a111..fdc5e71 100644
  #include <variant>
  using display_handle_t = std::variant<
 diff --git a/rpcs3/Emu/RSX/rsx_cache.h b/rpcs3/Emu/RSX/rsx_cache.h
-index 8ba8509..965b33f 100644
+index 8ba8509b2..965b33f7e 100644
 --- a/rpcs3/Emu/RSX/rsx_cache.h
 +++ b/rpcs3/Emu/RSX/rsx_cache.h
 @@ -17,6 +17,11 @@
@@ -17045,7 +17511,7 @@ index 8ba8509..965b33f 100644
  			dlg->close();
  		}
 diff --git a/rpcs3/Emu/RSX/rsx_methods.cpp b/rpcs3/Emu/RSX/rsx_methods.cpp
-index 0a5068b..4299064 100644
+index 0a5068b39..429906464 100644
 --- a/rpcs3/Emu/RSX/rsx_methods.cpp
 +++ b/rpcs3/Emu/RSX/rsx_methods.cpp
 @@ -1201,12 +1201,6 @@ namespace rsx
@@ -17062,7 +17528,7 @@ index 0a5068b..4299064 100644
  	{
  		return registers[reg] == value;
 diff --git a/rpcs3/Emu/RSX/rsx_methods.h b/rpcs3/Emu/RSX/rsx_methods.h
-index 7cfb22d..7bf34dc 100644
+index 7cfb22ddc..7bf34dcb5 100644
 --- a/rpcs3/Emu/RSX/rsx_methods.h
 +++ b/rpcs3/Emu/RSX/rsx_methods.h
 @@ -173,7 +173,12 @@ namespace rsx
@@ -17080,7 +17546,7 @@ index 7cfb22d..7bf34dc 100644
  		bool test(u32 reg, u32 value) const;
  
 diff --git a/rpcs3/Emu/System.cpp b/rpcs3/Emu/System.cpp
-index c918fd5..da57ce2 100644
+index c918fd5a5..da57ce200 100644
 --- a/rpcs3/Emu/System.cpp
 +++ b/rpcs3/Emu/System.cpp
 @@ -81,6 +81,17 @@ std::string g_cfg_defaults;
@@ -17192,7 +17658,7 @@ index c918fd5..da57ce2 100644
  
  	if (title_id.empty())
 diff --git a/rpcs3/Emu/localized_string_id.h b/rpcs3/Emu/localized_string_id.h
-index 0bbe6fd..e40e58f 100644
+index 0bbe6fd81..e40e58f97 100644
 --- a/rpcs3/Emu/localized_string_id.h
 +++ b/rpcs3/Emu/localized_string_id.h
 @@ -227,6 +227,10 @@ enum class localized_string_id
@@ -17216,7 +17682,7 @@ index 0bbe6fd..e40e58f 100644
  	HOME_MENU_SETTINGS_ADVANCED_DRIVER_WAKE_UP_DELAY,
  	HOME_MENU_SETTINGS_ADVANCED_VBLANK_FREQUENCY,
 diff --git a/rpcs3/Emu/perf_meter.cpp b/rpcs3/Emu/perf_meter.cpp
-index d01fc97..c8cd577 100644
+index d01fc97f0..c8cd5770d 100644
 --- a/rpcs3/Emu/perf_meter.cpp
 +++ b/rpcs3/Emu/perf_meter.cpp
 @@ -135,6 +135,39 @@ void perf_stat_base::remove(u64 ns[66], const char* name) noexcept
@@ -17260,7 +17726,7 @@ index d01fc97..c8cd577 100644
  {
  	std::lock_guard lock(s_perf_mutex);
 diff --git a/rpcs3/Emu/system_config.h b/rpcs3/Emu/system_config.h
-index 2d53c68..c5dc31f 100644
+index 2d53c68ed..c5dc31fd1 100644
 --- a/rpcs3/Emu/system_config.h
 +++ b/rpcs3/Emu/system_config.h
 @@ -38,6 +38,8 @@ struct cfg_root : cfg::node
@@ -17301,7 +17767,7 @@ index 2d53c68..c5dc31f 100644
  		cfg::_bool enable_gamemode{ this, "Enable GameMode", false, false };
  
 diff --git a/rpcs3/Emu/title.cpp b/rpcs3/Emu/title.cpp
-index 62306f0..916939f 100644
+index 62306f072..916939f3a 100644
 --- a/rpcs3/Emu/title.cpp
 +++ b/rpcs3/Emu/title.cpp
 @@ -5,7 +5,7 @@
@@ -17323,7 +17789,7 @@ index 62306f0..916939f 100644
  #else
  						title_string += "OpenGL GPU";
 diff --git a/rpcs3/Input/pad_thread.cpp b/rpcs3/Input/pad_thread.cpp
-index 6d9e4e9..bb8c3f5 100644
+index 6d9e4e939..bb8c3f577 100644
 --- a/rpcs3/Input/pad_thread.cpp
 +++ b/rpcs3/Input/pad_thread.cpp
 @@ -1,11 +1,16 @@
@@ -17402,7 +17868,7 @@ index 6d9e4e9..bb8c3f5 100644
  		return std::make_shared<xinput_pad_handler>();
 diff --git a/rpcs3/ps4/CMakeLists.txt b/rpcs3/ps4/CMakeLists.txt
 new file mode 100644
-index 0000000..d815a8c
+index 000000000..d815a8c1a
 --- /dev/null
 +++ b/rpcs3/ps4/CMakeLists.txt
 @@ -0,0 +1,59 @@
@@ -17467,7 +17933,7 @@ index 0000000..d815a8c
 +ps4_add_eboot(rpcs3_ps4)
 diff --git a/rpcs3/ps4/framegen/build.sh b/rpcs3/ps4/framegen/build.sh
 new file mode 100755
-index 0000000..dd52ae5
+index 000000000..dd52ae578
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/build.sh
 @@ -0,0 +1,18 @@
@@ -17491,7 +17957,7 @@ index 0000000..dd52ae5
 +echo "$OUT: $(grep -c '^static const' "$OUT") shaders"
 diff --git a/rpcs3/ps4/framegen/common.glsl b/rpcs3/ps4/framegen/common.glsl
 new file mode 100644
-index 0000000..3582001
+index 000000000..358200195
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/common.glsl
 @@ -0,0 +1,10 @@
@@ -17507,7 +17973,7 @@ index 0000000..3582001
 +const float ZERO_BIAS = 0.004; // and for any motion at all (still areas stay still)
 diff --git a/rpcs3/ps4/framegen/fg_down.comp b/rpcs3/ps4/framegen/fg_down.comp
 new file mode 100644
-index 0000000..b533718
+index 000000000..b533718e5
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_down.comp
 @@ -0,0 +1,16 @@
@@ -17529,7 +17995,7 @@ index 0000000..b533718
 +}
 diff --git a/rpcs3/ps4/framegen/fg_luma.comp b/rpcs3/ps4/framegen/fg_luma.comp
 new file mode 100644
-index 0000000..dadca58
+index 000000000..dadca582d
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_luma.comp
 @@ -0,0 +1,30 @@
@@ -17565,7 +18031,7 @@ index 0000000..dadca58
 +}
 diff --git a/rpcs3/ps4/framegen/fg_median.comp b/rpcs3/ps4/framegen/fg_median.comp
 new file mode 100644
-index 0000000..8fdb9f3
+index 000000000..8fdb9f33a
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_median.comp
 @@ -0,0 +1,48 @@
@@ -17619,7 +18085,7 @@ index 0000000..8fdb9f3
 +}
 diff --git a/rpcs3/ps4/framegen/fg_search.comp b/rpcs3/ps4/framegen/fg_search.comp
 new file mode 100644
-index 0000000..a19636e
+index 000000000..a19636eb7
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_search.comp
 @@ -0,0 +1,143 @@
@@ -17768,7 +18234,7 @@ index 0000000..a19636e
 +}
 diff --git a/rpcs3/ps4/framegen/fg_search_full.comp b/rpcs3/ps4/framegen/fg_search_full.comp
 new file mode 100644
-index 0000000..4f2dc75
+index 000000000..4f2dc75f2
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_search_full.comp
 @@ -0,0 +1,77 @@
@@ -17851,7 +18317,7 @@ index 0000000..4f2dc75
 +}
 diff --git a/rpcs3/ps4/framegen/fg_select.comp b/rpcs3/ps4/framegen/fg_select.comp
 new file mode 100644
-index 0000000..298dd98
+index 000000000..298dd989f
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_select.comp
 @@ -0,0 +1,59 @@
@@ -17916,7 +18382,7 @@ index 0000000..298dd98
 +}
 diff --git a/rpcs3/ps4/framegen/fg_warp.comp b/rpcs3/ps4/framegen/fg_warp.comp
 new file mode 100644
-index 0000000..c6f1daf
+index 000000000..c6f1daf70
 --- /dev/null
 +++ b/rpcs3/ps4/framegen/fg_warp.comp
 @@ -0,0 +1,65 @@
@@ -17987,7 +18453,7 @@ index 0000000..c6f1daf
 +}
 diff --git a/rpcs3/ps4/gen_vk_entrypoints.py b/rpcs3/ps4/gen_vk_entrypoints.py
 new file mode 100644
-index 0000000..f90bcc9
+index 000000000..f90bcc9fa
 --- /dev/null
 +++ b/rpcs3/ps4/gen_vk_entrypoints.py
 @@ -0,0 +1,146 @@
@@ -18139,7 +18605,7 @@ index 0000000..f90bcc9
 +print(f"{output}: {len(seen)} entry points; vkCmd* threaded: {counts['queued']} queued, {counts['custom']} custom, {counts['direct']} direct")
 diff --git a/rpcs3/ps4/ps4_audio_backend.cpp b/rpcs3/ps4/ps4_audio_backend.cpp
 new file mode 100644
-index 0000000..bff2396
+index 000000000..bff2396b0
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_audio_backend.cpp
 @@ -0,0 +1,236 @@
@@ -18381,7 +18847,7 @@ index 0000000..bff2396
 +}
 diff --git a/rpcs3/ps4/ps4_audio_backend.h b/rpcs3/ps4/ps4_audio_backend.h
 new file mode 100644
-index 0000000..c884e56
+index 000000000..c884e56e3
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_audio_backend.h
 @@ -0,0 +1,39 @@
@@ -18426,7 +18892,7 @@ index 0000000..c884e56
 +};
 diff --git a/rpcs3/ps4/ps4_dlsym.cpp b/rpcs3/ps4/ps4_dlsym.cpp
 new file mode 100644
-index 0000000..eb3a2e7
+index 000000000..eb3a2e72e
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_dlsym.cpp
 @@ -0,0 +1,179 @@
@@ -18611,7 +19077,7 @@ index 0000000..eb3a2e7
 +}
 diff --git a/rpcs3/ps4/ps4_firmware.cpp b/rpcs3/ps4/ps4_firmware.cpp
 new file mode 100644
-index 0000000..5e26de4
+index 000000000..5e26de464
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_firmware.cpp
 @@ -0,0 +1,599 @@
@@ -19216,7 +19682,7 @@ index 0000000..5e26de4
 +}
 diff --git a/rpcs3/ps4/ps4_framegen.cpp b/rpcs3/ps4/ps4_framegen.cpp
 new file mode 100644
-index 0000000..8fcc203
+index 000000000..8fcc203a6
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_framegen.cpp
 @@ -0,0 +1,547 @@
@@ -19769,7 +20235,7 @@ index 0000000..8fcc203
 +}
 diff --git a/rpcs3/ps4/ps4_framegen.h b/rpcs3/ps4/ps4_framegen.h
 new file mode 100644
-index 0000000..a3848b3
+index 000000000..a3848b3f5
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_framegen.h
 @@ -0,0 +1,48 @@
@@ -19823,7 +20289,7 @@ index 0000000..a3848b3
 +}
 diff --git a/rpcs3/ps4/ps4_framegen_spv.h b/rpcs3/ps4/ps4_framegen_spv.h
 new file mode 100644
-index 0000000..894a250
+index 000000000..894a25045
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_framegen_spv.h
 @@ -0,0 +1,1791 @@
@@ -21620,7 +22086,7 @@ index 0000000..894a250
 +};
 diff --git a/rpcs3/ps4/ps4_gs_frame.cpp b/rpcs3/ps4/ps4_gs_frame.cpp
 new file mode 100644
-index 0000000..3386cde
+index 000000000..3386cde7e
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_gs_frame.cpp
 @@ -0,0 +1,100 @@
@@ -21726,7 +22192,7 @@ index 0000000..3386cde
 +}
 diff --git a/rpcs3/ps4/ps4_gs_frame.h b/rpcs3/ps4/ps4_gs_frame.h
 new file mode 100644
-index 0000000..cba36ce
+index 000000000..cba36ce1a
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_gs_frame.h
 @@ -0,0 +1,38 @@
@@ -21770,7 +22236,7 @@ index 0000000..cba36ce
 +};
 diff --git a/rpcs3/ps4/ps4_hook.cpp b/rpcs3/ps4/ps4_hook.cpp
 new file mode 100755
-index 0000000..c920b31
+index 000000000..c920b31a1
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_hook.cpp
 @@ -0,0 +1,1137 @@
@@ -22913,10 +23379,10 @@ index 0000000..c920b31
 +}
 diff --git a/rpcs3/ps4/ps4_main.cpp b/rpcs3/ps4/ps4_main.cpp
 new file mode 100644
-index 0000000..3183708
+index 000000000..4482f32d2
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_main.cpp
-@@ -0,0 +1,3835 @@
+@@ -0,0 +1,3841 @@
 +// rpcs3: RPCS3's PS4 frontend.
 +//
 +// No Qt: the emulator's callbacks are set up here (as rpcs3/headless_application.cpp and
@@ -22967,6 +23433,7 @@ index 0000000..3183708
 +extern atomic_t<u64> g_ps4_faults;      // Utilities/Thread.cpp: faults RPCS3 handled
 +extern atomic_t<u64> g_ps4_fault_ticks;
 +std::string ps4_perf_meters(double secs); // Emu/perf_meter.cpp
++static void ps4_config_add_core(std::string& yaml, std::string_view setting); // defined below, before main
 +
 +// Applied after a settings change (as in main_application.cpp)
 +namespace audio
@@ -23226,6 +23693,7 @@ index 0000000..3183708
 +std::string ps4_vkt_status();
 +
 +extern atomic_t<bool> g_user_asked_for_frame_capture;
++extern void ps4_spu_obj_flush();
 +atomic_t<bool> g_ps4_spurs_upstream{false}; // Emu/Cell/SPUThread.cpp
 +
 +// Draws left out of every frame (remote "rsx-skip <first> <last>", numbered from 0 within a frame;
@@ -24448,6 +24916,9 @@ index 0000000..3183708
 +
 +		g_emu_callbacks.try_to_quit = [](bool force_quit, std::function<void()> on_exit) -> bool
 +		{
++			// v03.14: save the SPU pack records and alias pairs that are still in memory
++			ps4_spu_obj_flush();
++
 +			if (force_quit)
 +			{
 +				if (on_exit)
@@ -26201,8 +26672,9 @@ index 0000000..3183708
 +	}
 +}
 +
-+// v02.83: what tells this build from every other - the package's version and when this file was compiled (its object
-+// is made anew for every package). Part of the keys "spu-obj-early" finds stored SPU code by before LLVM's passes
++// v02.83: the package's version and when this file was compiled. It was part of the keys "spu-obj-early"
++// finds stored SPU code by before LLVM's passes until v03.10; the key now holds the fixed tag
++// s_ps4_spu_obj_tag in Emu/Cell/SPULLVMRecompiler.cpp.
 +const char* ps4_build_tag()
 +{
 +	static const std::string tag = ps4::app_version() + " " __DATE__ " " __TIME__;
@@ -26754,7 +27226,7 @@ index 0000000..3183708
 +}
 diff --git a/rpcs3/ps4/ps4_pad_handler.cpp b/rpcs3/ps4/ps4_pad_handler.cpp
 new file mode 100644
-index 0000000..0738023
+index 000000000..0738023db
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_pad_handler.cpp
 @@ -0,0 +1,528 @@
@@ -27288,7 +27760,7 @@ index 0000000..0738023
 +}
 diff --git a/rpcs3/ps4/ps4_pad_handler.h b/rpcs3/ps4/ps4_pad_handler.h
 new file mode 100644
-index 0000000..218f7ba
+index 000000000..218f7bac0
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_pad_handler.h
 @@ -0,0 +1,88 @@
@@ -27382,7 +27854,7 @@ index 0000000..218f7ba
 +};
 diff --git a/rpcs3/ps4/ps4_platform.h b/rpcs3/ps4/ps4_platform.h
 new file mode 100644
-index 0000000..acdc1cb
+index 000000000..acdc1cbfd
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_platform.h
 @@ -0,0 +1,74 @@
@@ -27462,7 +27934,7 @@ index 0000000..acdc1cb
 +extern "C" int ps4_watched_set_cores(const char* prefix, u64 mask, int kernel, int* error);
 diff --git a/rpcs3/ps4/ps4_repeat.h b/rpcs3/ps4/ps4_repeat.h
 new file mode 100644
-index 0000000..69aab00
+index 000000000..69aab00c3
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_repeat.h
 @@ -0,0 +1,40 @@
@@ -27508,7 +27980,7 @@ index 0000000..69aab00
 +void ps4_repeat_frame();           // a frame ended (flip)
 diff --git a/rpcs3/ps4/ps4_rsx_wait.h b/rpcs3/ps4/ps4_rsx_wait.h
 new file mode 100644
-index 0000000..304c3d9
+index 000000000..304c3d9d5
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_rsx_wait.h
 @@ -0,0 +1,47 @@
@@ -27561,7 +28033,7 @@ index 0000000..304c3d9
 +};
 diff --git a/rpcs3/ps4/ps4_save_dialog.cpp b/rpcs3/ps4/ps4_save_dialog.cpp
 new file mode 100644
-index 0000000..4b869c7
+index 000000000..4b869c766
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_save_dialog.cpp
 @@ -0,0 +1,54 @@
@@ -27621,7 +28093,7 @@ index 0000000..4b869c7
 +}
 diff --git a/rpcs3/ps4/ps4_save_dialog.h b/rpcs3/ps4/ps4_save_dialog.h
 new file mode 100644
-index 0000000..fa2ff49
+index 000000000..fa2ff4998
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_save_dialog.h
 @@ -0,0 +1,11 @@
@@ -27638,7 +28110,7 @@ index 0000000..fa2ff49
 +};
 diff --git a/rpcs3/ps4/ps4_stubs.cpp b/rpcs3/ps4/ps4_stubs.cpp
 new file mode 100644
-index 0000000..65cc4a4
+index 000000000..65cc4a4eb
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_stubs.cpp
 @@ -0,0 +1,193 @@
@@ -27837,7 +28309,7 @@ index 0000000..65cc4a4
 +}
 diff --git a/rpcs3/ps4/ps4_submit_cause.h b/rpcs3/ps4/ps4_submit_cause.h
 new file mode 100644
-index 0000000..7deed4b
+index 000000000..7deed4b79
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_submit_cause.h
 @@ -0,0 +1,48 @@
@@ -27891,7 +28363,7 @@ index 0000000..7deed4b
 +void ps4_note_flush_fault(uint32_t address, bool is_writing, uint32_t context, uint32_t start, uint32_t length, uint32_t width, uint32_t height, uint32_t format);
 diff --git a/rpcs3/ps4/ps4_terminate.cpp b/rpcs3/ps4/ps4_terminate.cpp
 new file mode 100755
-index 0000000..1b6143a
+index 000000000..1b6143a8e
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_terminate.cpp
 @@ -0,0 +1,32 @@
@@ -27929,7 +28401,7 @@ index 0000000..1b6143a
 +}
 diff --git a/rpcs3/ps4/ps4_tls_init.c b/rpcs3/ps4/ps4_tls_init.c
 new file mode 100644
-index 0000000..06e1f28
+index 000000000..06e1f2888
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_tls_init.c
 @@ -0,0 +1,22 @@
@@ -27957,7 +28429,7 @@ index 0000000..06e1f28
 +PS4_EMPTY_TLS_INIT(_ZTHN7lv2_obj25g_postpone_notify_barrierE)
 diff --git a/rpcs3/ps4/ps4_vulkan.cpp b/rpcs3/ps4/ps4_vulkan.cpp
 new file mode 100644
-index 0000000..a60bb1d
+index 000000000..a60bb1d7c
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_vulkan.cpp
 @@ -0,0 +1,1880 @@
@@ -29843,7 +30315,7 @@ index 0000000..a60bb1d
 +#include "ps4_vk_entrypoints.inc"
 diff --git a/rpcs3/ps4/ps4_watchdog.cpp b/rpcs3/ps4/ps4_watchdog.cpp
 new file mode 100644
-index 0000000..d5b70d1
+index 000000000..d5b70d131
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_watchdog.cpp
 @@ -0,0 +1,62 @@
@@ -29911,7 +30383,7 @@ index 0000000..d5b70d1
 +}
 diff --git a/rpcs3/ps4/qt_shim/QObject b/rpcs3/ps4/qt_shim/QObject
 new file mode 100644
-index 0000000..e2b7681
+index 000000000..e2b768141
 --- /dev/null
 +++ b/rpcs3/ps4/qt_shim/QObject
 @@ -0,0 +1,96 @@
@@ -30012,7 +30484,7 @@ index 0000000..e2b7681
 +	}
 +};
 diff --git a/rpcs3/rpcs3qt/localized_emu.h b/rpcs3/rpcs3qt/localized_emu.h
-index c95885d..7cab989 100644
+index c95885d55..7cab9893a 100644
 --- a/rpcs3/rpcs3qt/localized_emu.h
 +++ b/rpcs3/rpcs3qt/localized_emu.h
 @@ -247,6 +247,10 @@ private:
@@ -30036,7 +30508,7 @@ index c95885d..7cab989 100644
  		case localized_string_id::HOME_MENU_SETTINGS_ADVANCED_DRIVER_WAKE_UP_DELAY: return tr("Driver Wake-Up Delay", "Advanced");
  		case localized_string_id::HOME_MENU_SETTINGS_ADVANCED_VBLANK_FREQUENCY: return tr("VBlank Frequency", "Advanced");
 diff --git a/rpcs3/util/atomic.cpp b/rpcs3/util/atomic.cpp
-index e1503ac..910b885 100644
+index e1503ac01..910b885ad 100644
 --- a/rpcs3/util/atomic.cpp
 +++ b/rpcs3/util/atomic.cpp
 @@ -6,7 +6,10 @@
@@ -30052,7 +30524,7 @@ index e1503ac..910b885 100644
  #elif !defined(_WIN32)
  #define USE_STD
 diff --git a/rpcs3/util/cpu_stats.cpp b/rpcs3/util/cpu_stats.cpp
-index 0f4149e..948e6d7 100644
+index 0f4149e90..948e6d797 100644
 --- a/rpcs3/util/cpu_stats.cpp
 +++ b/rpcs3/util/cpu_stats.cpp
 @@ -30,7 +30,7 @@
@@ -30074,7 +30546,7 @@ index 0f4149e..948e6d7 100644
  			CTL_KERN,
  			KERN_PROC,
 diff --git a/rpcs3/util/logs.cpp b/rpcs3/util/logs.cpp
-index 930cdaa..ba96db4 100644
+index 930cdaad2..ba96db4b0 100644
 --- a/rpcs3/util/logs.cpp
 +++ b/rpcs3/util/logs.cpp
 @@ -504,7 +504,13 @@ logs::file_writer::file_writer(const std::string& name, u64 max_size)
@@ -30092,7 +30564,7 @@ index 930cdaa..ba96db4 100644
  		while (true)
  		{
 diff --git a/rpcs3/util/sysinfo.cpp b/rpcs3/util/sysinfo.cpp
-index f17e274..80d883d 100755
+index f17e274d3..80d883d25 100755
 --- a/rpcs3/util/sysinfo.cpp
 +++ b/rpcs3/util/sysinfo.cpp
 @@ -930,10 +930,18 @@ namespace utils
@@ -30137,7 +30609,7 @@ index f17e274..80d883d 100755
  		return ::sysconf(_SC_NPROCESSORS_ONLN);
  #endif
 diff --git a/rpcs3/util/vm.hpp b/rpcs3/util/vm.hpp
-index 560823c..8171a80 100644
+index 560823cb3..8171a8044 100644
 --- a/rpcs3/util/vm.hpp
 +++ b/rpcs3/util/vm.hpp
 @@ -73,6 +73,9 @@ namespace utils
@@ -30151,7 +30623,7 @@ index 560823c..8171a80 100644
  		u32 m_flags{};
  		u64 m_size{};
 diff --git a/rpcs3/util/vm_native.cpp b/rpcs3/util/vm_native.cpp
-index 2bd422b..2f71208 100644
+index 2bd422b59..2f712082c 100644
 --- a/rpcs3/util/vm_native.cpp
 +++ b/rpcs3/util/vm_native.cpp
 @@ -1,4 +1,5 @@
@@ -30168,7 +30640,7 @@ index 2bd422b..2f71208 100644
 +#endif // !__ORBIS__
 diff --git a/rpcs3/util/vm_native_ps4.cpp b/rpcs3/util/vm_native_ps4.cpp
 new file mode 100644
-index 0000000..f039ef0
+index 000000000..f039ef032
 --- /dev/null
 +++ b/rpcs3/util/vm_native_ps4.cpp
 @@ -0,0 +1,717 @@
