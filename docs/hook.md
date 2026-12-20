@@ -2666,3 +2666,49 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     from the v03.13 pack and only 6 were compiled. The game later ran at 30.0 frames/s in the sampled
     scene. This confirms the disk path; a fresh build that must compile all programs is still limited
     by LLVM CPU work, which v03.14 does not change.
+- **v03.15** (built and packaged 2026-12-20, not yet measured on the console): faster PPU module
+  compilation for `vsh.self`. The v03.14 console trace of a `vsh.self` start (downloaded from
+  `/data/rpcs3/boot-trace.log` and `/data/rpcs3/cache/RPCS3.log` on 2026-12-20) showed:
+  - The boot uses `/data/rpcs3/dev_flash/vsh/module/vsh.self` with empty title ID and SELF authority
+    ID `0x10700005ff000001` (`Emu.IsVsh()` true). `ppu_initialize()` found no cache for `vsh.self`
+    and no cache for the small `eseibrd.sprx` marker, so it scanned all of `/dev_flash/`: 193 modules
+    and 1,690,287 blocks were analysed from 7.4 to 25.2 s. The largest were `vsh.self` 318,763
+    blocks, `silk_webkit.sprx` 684,750, `hknw_plugin.sprx` 85,546, `avc_plugin.sprx` 62,260,
+    `sysconf_plugin.sprx` 61,810, `explore_category_game.sprx` 43,941, `newstore_plugin.sprx`
+    43,861, `PEmuCoreLib.sprx` 39,110, `explore_category_tv.sprx` 37,566, `photoviewer_plugin.sprx`
+    34,932 and `webbrowser_plugin.sprx` 34,128.
+  - The log had 23 part compiles started in 5 modules: `user_plugin.sprx` (1), `x3_mdimp11.sprx`
+    (1), `eseidle.sprx` (1), `explore_category_sysconf.sprx` (5) and `hknw_plugin.sprx` (15). 16
+    finished by the end of the log at 86.1 s. `hknw_plugin.sprx` was analysed at 13.502 s and its
+    7 `PPUW.6.*` workers compiled from 16.77 s: 8 of its 15 parts finished by 84.04 s, and the other
+    7 were still compiling at 86.09 s. For one ~5,000-block part with 100 KiB of guest code,
+    `Compiling module` to `LLVM: N functions generated` (translation, EarlyCSE, `ps4_ppu_live` and
+    `verifyModule`) took 1.5-3.5 s; `Compiled module` followed 20-40 s later (LLVM code generation and
+    object write). LLVM's code generator was about 90% of the part time. `vsh.self` itself had not
+    started compiling when the log ended.
+  - Changes:
+    - `ppu_initialize()` (`Emu/Cell/PPUThread.cpp`) no longer adds `/dev_flash/` to the precompile
+      queue for a `vsh.self` boot. Modules still go to the cache when vsh loads them
+      (`ppu_initialize` from `sys_prx`); cached parts load at once. The boot trace prints
+      `ppu: vsh.self: precompile skipped, modules compile when loaded [fast codegen]`.
+    - PPU compile workers pass flag `0x4` to `jit_compiler` (`Utilities/JITLLVM.cpp`), which selects
+      `llvm::CodeGenOptLevel::None` (FastISel, fast register allocation) instead of `Aggressive`.
+      `vsh.self` and its modules use it by default; `/data/rpcs3/no-ppu-fast-vsh.txt` turns it off
+      for vsh, `/data/rpcs3/ppu-fast-codegen.txt` turns it on for all titles and
+      `/data/rpcs3/ppu-fast-codegen-<title ID>.txt` for one game. The files are read once at the
+      first PPU compile (restart after adding or removing one). The boot trace shows
+      `ppu: initialize <name> (<N> functions) [fast codegen]`; the log's compile line ends with
+      `(fast codegen)`. On the build machine (host `llc` 23.1.7, a test module of 5,000 block-like
+      functions; not the PS4's LLVM 21 MCJIT path and not the console) `llc -O3` took 1.58 s and
+      `llc -O0` took 0.45 s (about 3.5x). The code does the same work and runs slower; this has not
+      been measured on the console.
+    - The PPU cache tag stays `v8-kup07` and the settings hash and code have no semantic change:
+      existing objects stay valid and load, and only newly compiled objects use the faster code
+      generation. If a switch is toggled, existing objects keep the code generation they were built
+      with; delete the module's cache directory to rebuild it.
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,275,400 bytes, package `rpcs3-v03.15.pkg` 119,537,664 bytes, md5
+    `568443637f9485f9a25b4bd9faf7a224`; `scripts/build-rpcs3.sh` and `scripts/check-eboot.sh` passed
+    and `patches/rpcs3-ps4.patch` was regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.15.pkg`
+    with `--keep-old` to the console and the read-back md5 was the same. Its effect on the console has
+    not been measured.

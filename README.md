@@ -199,6 +199,13 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   temporary vector and a copy, and is kept as zstd (old gzip caches are converted on their first load);
   SPU programs and shader records reuse one zstd context and buffer per thread; shader records load
   under a shared lock; and file reads that need a staging buffer reuse one 64 KiB buffer per thread.
+- **Faster `vsh.self` start:** `vsh.self` no longer precompiles every module in `/dev_flash` before it
+  starts; a module compiles when it is loaded, and cached parts still load at once. Its PPU code uses
+  LLVM's fast code generator by default, which compiles much faster and runs slower (not yet measured
+  on the console). Create an empty `/data/rpcs3/no-ppu-fast-vsh.txt` to use the normal code generator
+  for `vsh.self`. For games, `/data/rpcs3/ppu-fast-codegen.txt` or
+  `/data/rpcs3/ppu-fast-codegen-<TITLE ID>.txt` turns the faster compile on; existing cached objects
+  keep loading, so delete a title's cache folder to recompile them.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

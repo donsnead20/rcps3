@@ -309,7 +309,7 @@ index e8c7ab6e9..50687ad2e 100644
  	static const std::string s_dir = []
  	{
 diff --git a/Utilities/JIT.h b/Utilities/JIT.h
-index 33f4fa40b..fbc890b15 100644
+index 33f4fa40b..65edf4722 100644
 --- a/Utilities/JIT.h
 +++ b/Utilities/JIT.h
 @@ -526,6 +526,7 @@ namespace llvm
@@ -320,7 +320,7 @@ index 33f4fa40b..fbc890b15 100644
  }
  
  enum class thread_state : u32;
-@@ -545,7 +546,17 @@ class jit_compiler final
+@@ -545,7 +546,22 @@ class jit_compiler final
  	// Disk Space left
  	atomic_t<usz> m_disk_space = umax;
  
@@ -333,12 +333,17 @@ index 33f4fa40b..fbc890b15 100644
 +	void ps4_forget_images();
 +
  public:
++	// Constructor flags
++	static constexpr u32 flag_auxiliary = 0x1;        // Auxiliary JIT: only writes objects
++	static constexpr u32 flag_large_code_model = 0x2;
++	static constexpr u32 flag_fast_codegen = 0x4;     // PS4 (v03.15): LLVM CodeGenOptLevel::None
++
 +	// PS4 (rpcs3, v02.84): an image made for this compiler's engine is in the engine's hands now
 +	void ps4_track_image(void* image);
  	jit_compiler(const std::unordered_map<std::string, u64>& _link, std::string_view _cpu, u32 flags = 0, std::function<u64(const std::string&)> symbols_cement = {}) noexcept;
  	jit_compiler& operator=(thread_state) noexcept;
  	~jit_compiler() noexcept;
-@@ -570,6 +581,19 @@ public:
+@@ -570,6 +586,19 @@ public:
  	// Add module (not cached)
  	void add(std::unique_ptr<llvm::Module> _module);
  
@@ -411,7 +416,7 @@ index 962f347bf..9cfe20898 100644
  #if 0
  	static const struct tmp_perf_map
 diff --git a/Utilities/JITLLVM.cpp b/Utilities/JITLLVM.cpp
-index 46a6c3ff6..2465dad8e 100644
+index 46a6c3ff6..adbfe2d52 100644
 --- a/Utilities/JITLLVM.cpp
 +++ b/Utilities/JITLLVM.cpp
 @@ -9,6 +9,9 @@
@@ -879,7 +884,45 @@ index 46a6c3ff6..2465dad8e 100644
  			return buf;
  		}
  
-@@ -812,6 +1199,7 @@ jit_compiler& jit_compiler::operator=(thread_state s) noexcept
+@@ -716,7 +1103,7 @@ jit_compiler::jit_compiler(const std::unordered_map<std::string, u64>& _link, st
+ 	if (_link.empty())
+ 	{
+ 		// Auxiliary JIT (does not use custom memory manager, only writes the objects)
+-		if (flags & 0x1)
++		if (flags & jit_compiler::flag_auxiliary)
+ 		{
+ 			mem = std::make_unique<MemoryManager1>(std::move(symbols_cement));
+ 		}
+@@ -765,12 +1152,17 @@ jit_compiler::jit_compiler(const std::unordered_map<std::string, u64>& _link, st
+ #endif
+ 
+ 	{
++		// PS4 (rpcs3, v03.15): flag_fast_codegen asks for LLVM's -O0 backend (FastISel and fast register
++		// allocation) instead of Aggressive. It compiles much faster and the code runs slower. Used for
++		// vsh.self (and by ppu-fast-codegen files) unless off.
++		const llvm::CodeGenOptLevel opt_level = (flags & jit_compiler::flag_fast_codegen) ? llvm::CodeGenOptLevel::None : llvm::CodeGenOptLevel::Aggressive;
++
+ 		m_engine.reset(llvm::EngineBuilder(std::move(null_mod))
+ 			.setErrorStr(&result)
+ 			.setEngineKind(llvm::EngineKind::JIT)
+ 			.setMCJITMemoryManager(std::move(mem))
+-			.setOptLevel(llvm::CodeGenOptLevel::Aggressive)
+-			.setCodeModel(flags & 0x2 ? llvm::CodeModel::Large : llvm::CodeModel::Small)
++			.setOptLevel(opt_level)
++			.setCodeModel(flags & jit_compiler::flag_large_code_model ? llvm::CodeModel::Large : llvm::CodeModel::Small)
+ #ifdef __APPLE__
+ 			//.setCodeModel(llvm::CodeModel::Large)
+ #endif
+@@ -788,7 +1180,7 @@ jit_compiler::jit_compiler(const std::unordered_map<std::string, u64>& _link, st
+ 		}
+ 	}
+ 
+-	if (!_link.empty() || !(flags & 0x1))
++	if (!_link.empty() || !(flags & jit_compiler::flag_auxiliary))
+ 	{
+ 		m_engine->RegisterJITEventListener(llvm::JITEventListener::createIntelJITEventListener());
+ 		m_engine->RegisterJITEventListener(new JITAnnouncer);
+@@ -812,6 +1204,7 @@ jit_compiler& jit_compiler::operator=(thread_state s) noexcept
  	if (s == thread_state::destroying_context)
  	{
  		// Release resources explicitly
@@ -887,7 +930,7 @@ index 46a6c3ff6..2465dad8e 100644
  		m_engine.reset();
  		m_context.reset();
  	}
-@@ -821,6 +1209,7 @@ jit_compiler& jit_compiler::operator=(thread_state s) noexcept
+@@ -821,6 +1214,7 @@ jit_compiler& jit_compiler::operator=(thread_state s) noexcept
  
  jit_compiler::~jit_compiler() noexcept
  {
@@ -895,7 +938,7 @@ index 46a6c3ff6..2465dad8e 100644
  }
  
  void jit_compiler::add(std::unique_ptr<llvm::Module> _module, const std::string& path)
-@@ -880,6 +1269,230 @@ void jit_compiler::add(std::unique_ptr<llvm::Module> _module)
+@@ -880,6 +1274,230 @@ void jit_compiler::add(std::unique_ptr<llvm::Module> _module)
  	}
  }
  
@@ -1126,7 +1169,7 @@ index 46a6c3ff6..2465dad8e 100644
  bool jit_compiler::try_add(std::unique_ptr<llvm::Module> _module, std::string& error)
  {
  	const auto ptr = _module.get();
-@@ -904,7 +1517,10 @@ bool jit_compiler::try_add(std::unique_ptr<llvm::Module> _module, std::string& e
+@@ -904,7 +1522,10 @@ bool jit_compiler::try_add(std::unique_ptr<llvm::Module> _module, std::string& e
  
  bool jit_compiler::add(const std::string& path)
  {
@@ -1137,7 +1180,7 @@ index 46a6c3ff6..2465dad8e 100644
  
  	if (!cache)
  	{
-@@ -914,6 +1530,7 @@ bool jit_compiler::add(const std::string& path)
+@@ -914,6 +1535,7 @@ bool jit_compiler::add(const std::string& path)
  
  	if (auto object_file = llvm::object::ObjectFile::createObjectFile(*cache))
  	{
@@ -1145,7 +1188,7 @@ index 46a6c3ff6..2465dad8e 100644
  		m_engine->addObjectFile(llvm::object::OwningBinary<llvm::object::ObjectFile>(std::move(*object_file), std::move(cache)));
  		jit_log.trace("ObjectCache: Successfully added %s", path);
  		return true;
-@@ -929,15 +1546,23 @@ bool jit_compiler::check(const std::string& path)
+@@ -929,15 +1551,23 @@ bool jit_compiler::check(const std::string& path)
  {
  	if (auto cache = ObjectCache::load(path))
  	{
@@ -1173,7 +1216,7 @@ index 46a6c3ff6..2465dad8e 100644
  	}
  
  	return false;
-@@ -951,14 +1576,22 @@ void jit_compiler::update_global_mapping(const std::string& name, u64 addr)
+@@ -951,14 +1581,22 @@ void jit_compiler::update_global_mapping(const std::string& name, u64 addr)
  void jit_compiler::fin()
  {
  	m_engine->finalizeObject();
@@ -2661,7 +2704,7 @@ index 608e213ab..f3365ef26 100644
  	return true;
  }
 diff --git a/rpcs3/Emu/Cell/PPUThread.cpp b/rpcs3/Emu/Cell/PPUThread.cpp
-index 6794294f5..30621f8b3 100644
+index 6794294f5..ca7629d0c 100644
 --- a/rpcs3/Emu/Cell/PPUThread.cpp
 +++ b/rpcs3/Emu/Cell/PPUThread.cpp
 @@ -1,4 +1,5 @@
@@ -2680,7 +2723,19 @@ index 6794294f5..30621f8b3 100644
  #include <llvm/Transforms/Scalar/EarlyCSE.h>
  #ifdef _MSC_VER
  #pragma warning(pop)
-@@ -3846,12 +3850,32 @@ static bool ppu_store_reservation(ppu_thread& ppu, u32 addr, u64 reg_value)
+@@ -168,6 +172,11 @@ bool serialize<ppu_thread::cr_bits>(utils::serial& ar, typename ppu_thread::cr_b
+ 	return true;
+ }
+ 
++#ifdef __ORBIS__
++void ps4_trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
++bool ps4_ppu_fast_codegen();
++#endif
++
+ extern void ppu_initialize();
+ extern void ppu_finalize(const ppu_module<lv2_obj>& info, bool force_mem_release = false);
+ extern bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only = false, u64 file_size = 0);
+@@ -3846,12 +3855,32 @@ static bool ppu_store_reservation(ppu_thread& ppu, u32 addr, u64 reg_value)
  
  extern bool ppu_stwcx(ppu_thread& ppu, u32 addr, u32 reg_value)
  {
@@ -2713,12 +2768,63 @@ index 6794294f5..30621f8b3 100644
  }
  
  struct jit_core_allocator
-@@ -4887,9 +4911,91 @@ extern void ppu_initialize()
+@@ -4833,7 +4862,22 @@ extern void ppu_initialize()
+ 
+ 	const std::string mount_point = vfs::get("/dev_flash/");
+ 
+-	bool dev_flash_located = !Emu.GetCat().ends_with('P') && Emu.IsPathInsideDir(Emu.GetBoot(), mount_point) && g_cfg.core.llvm_precompilation;
++#ifdef __ORBIS__
++	// PS4 (rpcs3, v03.15): vsh.self does not precompile all of /dev_flash at boot. That scan loaded and
++	// analysed 193 modules (1.69 million blocks on this console) and compiled parts that vsh did not need
++	// yet; silk_webkit.sprx alone has 684,750 blocks. The modules still go to the cache when vsh loads them
++	// (ppu_initialize from sys_prx), and cached parts keep loading at once.
++	const bool ps4_vsh_boot = Emu.IsVsh();
++
++	if (ps4_vsh_boot)
++	{
++		ps4_trace("ppu: vsh.self: precompile skipped, modules compile when loaded [%s codegen]", ps4_ppu_fast_codegen() ? "fast" : "optimized");
++	}
++#else
++	constexpr bool ps4_vsh_boot = false;
++#endif
++
++	bool dev_flash_located = !ps4_vsh_boot && !Emu.GetCat().ends_with('P') && Emu.IsPathInsideDir(Emu.GetBoot(), mount_point) && g_cfg.core.llvm_precompilation;
+ 
+ 	if (compile_fw || dev_flash_located)
+ 	{
+@@ -4862,7 +4906,10 @@ extern void ppu_initialize()
+ 
+ 	progress_dialog.reset();
+ 
+-	ppu_precompile(dir_queue, &module_list, false);
++	if (!dir_queue.empty())
++	{
++		ppu_precompile(dir_queue, &module_list, false);
++	}
+ 
+ 	if (Emu.IsStopped())
+ 	{
+@@ -4887,9 +4934,108 @@ extern void ppu_initialize()
  	}
  }
  
 +#ifdef __ORBIS__
-+void ps4_trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
++// PS4 (rpcs3, v03.15): fast PPU code generation. LLVM's backend runs its Aggressive (-O3) pipeline for
++// every translated block, and it took about 90% of the compile time of a vsh.self part on the console
++// (about 20-40 s of 24-42 s for a 5,000-block part). LLVM's None (-O0) level (FastISel, fast register
++// allocation) builds a test module about 3.5x faster on the build machine. It does the same work and the
++// code runs slower. vsh.self and its modules use it by default; /data/rpcs3/no-ppu-fast-vsh.txt turns
++// it off for vsh. /data/rpcs3/ppu-fast-codegen.txt turns it on for every title, and
++// /data/rpcs3/ppu-fast-codegen-<title ID>.txt for one game. The files are read once at the first PPU
++// compile; restart after adding or removing one. The cache name does not change: existing objects stay
++// valid and keep loading, only newly compiled objects use the faster code generation.
++bool ps4_ppu_fast_codegen()
++{
++	static const bool s_on = fs::is_file(fs::get_config_dir() + "ppu-fast-codegen.txt") ||
++		(!Emu.GetTitleID().empty() && fs::is_file(fs::get_config_dir() + "ppu-fast-codegen-" + Emu.GetTitleID() + ".txt")) ||
++		(Emu.IsVsh() && !fs::is_file(fs::get_config_dir() + "no-ppu-fast-vsh.txt"));
++	return s_on;
++}
 +
 +// PS4 (rpcs3): with /data/rpcs3/ppu-o2.txt translated PPU code gets LLVM's -O2 function pipeline
 +// (SROA, InstCombine, GVN, LICM, DSE, SimplifyCFG...) instead of EarlyCSE alone, under its own
@@ -2773,6 +2879,8 @@ index 6794294f5..30621f8b3 100644
 +}
 +
 +// The cache name of a compiled part: "v8-kusa" as upstream (all three off), "v8-kuso" with ppu-o2 alone, else "v8-kup<bits>"
++// Fast codegen (ps4_ppu_fast_codegen) is not in these bits: it changes compile time and run speed, not the
++// result, so old and new objects share the name and remain valid.
 +static std::string ps4_ppu_cache_tag()
 +{
 +	const u32 bits = (ps4_ppu_live_on() ? 1 : 0) | (ps4_ppu_thin_checks() ? 2 : 0) | (ps4_ppu_vmaddfp_fast() ? 4 : 0) | (ps4_ppu_live_on() && ps4_ppu_live_poison() ? 8 : 0) | (ps4_ppu_o2() ? 16 : 0);
@@ -2799,13 +2907,13 @@ index 6794294f5..30621f8b3 100644
 +#ifdef __ORBIS__
 +	if (!check_only)
 +	{
-+		ps4_trace("ppu: initialize %s (%zu functions)", info.name.c_str(), info.get_funcs().size());
++		ps4_trace("ppu: initialize %s (%zu functions)%s", info.name.c_str(), info.get_funcs().size(), ps4_ppu_fast_codegen() ? " [fast codegen]" : "");
 +	}
 +#endif
  
  	struct log_guard
  	{
-@@ -5587,7 +5693,11 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5587,7 +5733,11 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  				settings += ppu_settings::daz_and_ftz;
  
  			// Write version, hash, CPU, settings
@@ -2817,7 +2925,27 @@ index 6794294f5..30621f8b3 100644
  		}
  
  		if (cpu ? cpu->state.all_of(cpu_flag::exit) : Emu.IsStopped())
-@@ -5816,6 +5926,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5717,12 +5867,17 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 
+ 					// Keep allocating workload
+ 					const auto& [obj_name, part] = std::as_const(workload)[i];
++#ifdef __ORBIS__
++					const bool fast_codegen = ps4_ppu_fast_codegen();
++#else
++					constexpr bool fast_codegen = false;
++#endif
+ 
+-					ppu_log.warning("LLVM: Compiling module %s%s", cache_path, obj_name);
++					ppu_log.warning("LLVM: Compiling module %s%s%s", cache_path, obj_name, fast_codegen ? " (fast codegen)" : "");
+ 
+ 					{
+ 						// Use another JIT instance
+-						jit_compiler jit2({}, g_cfg.core.llvm_cpu.to_string(), 0x1);
++						jit_compiler jit2({}, g_cfg.core.llvm_cpu.to_string(), jit_compiler::flag_auxiliary | (fast_codegen ? jit_compiler::flag_fast_codegen : 0));
+ 						ppu_initialize2(jit2, part, cache_path, obj_name);
+ 					}
+ 
+@@ -5816,6 +5971,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		usz mod_index = umax;
  
  		ppu_log.notice("Loading %u modules", link_workload.size());
@@ -2837,7 +2965,7 @@ index 6794294f5..30621f8b3 100644
  
  		for (const auto& [obj_name, is_compiled] : link_workload)
  		{
-@@ -5826,6 +5949,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5826,6 +5994,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  				break;
  			}
  
@@ -2847,7 +2975,7 @@ index 6794294f5..30621f8b3 100644
  			if (!failed_to_load && !jits[mod_index / c_modules_per_jit]->add(cache_path + obj_name))
  			{
  				ppu_log.error("LLVM: Failed to load module %s", obj_name);
-@@ -6050,14 +6176,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6050,14 +6221,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  		pb.registerLoopAnalyses(lam);
  		pb.crossRegisterProxies(lam, fam, cgam, mam);
  
@@ -2875,7 +3003,7 @@ index 6794294f5..30621f8b3 100644
  
  		// Translate functions
  		// Start with the lowest bound of the module, function list is sorted
-@@ -6084,6 +6223,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6084,6 +6268,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  				// Translate
  				if ([[maybe_unused]] const auto func = translator.Translate(mod_func))
  				{
@@ -2890,7 +3018,7 @@ index 6794294f5..30621f8b3 100644
  #ifdef ARCH_X64 // TODO
  					// Run optimization passes
  					fpm.run(*func, fam);
-@@ -6097,6 +6244,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6097,6 +6289,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  			}
  		}
  
