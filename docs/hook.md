@@ -3027,17 +3027,22 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     game (Game Data `GD`, etc.); each hidden name logs `sys_fs_opendir: hiding <name> from VSH`. The
     folders stay on disk, so the game still finds its Game Data.
   - Metadata database (`ps4/ps4_main.cpp`, `ps4_xmb_reset_metadata_db_once`): on the first v03.22 start of
-    `vsh.self` (boot-direct or launch.txt), `/dev_hdd0/mms/db` is moved to
-    `/data/rpcs3/mms_db_backup_v0322`, an empty `mms/db` is made and `/data/rpcs3/xmb_db_v0322.done` is
-    written, once. VSH builds the database again (as in the v03.15 log: `md_schema.scm` +
-    `metadata_db_hdd`, then a scan of `/dev_hdd0/game` ~37 s after boot) with only the visible games.
+    `vsh.self` (from Big Picture, which boots `vsh.self` in the same process, or through launch.txt /
+    boot-direct), `/dev_hdd0/mms/db` is moved to `/data/rpcs3/mms_db_backup_v0322`, an empty `mms/db` is
+    made and `/data/rpcs3/xmb_db_v0322.done` is written, once. `ps4_boot_in_fresh_process` (the path Big
+    Picture calls before it boots `vsh.self`) and the two launch.txt boot branches all call it, so the
+    normal start flow is covered too. If moving the old database or making the new folder fails, the old
+    database is put back and the marker is not written, so the next start tries again. VSH builds the
+    database again (as in the v03.15 log: `md_schema.scm` + `metadata_db_hdd`, then a scan of
+    `/dev_hdd0/game` ~37 s after boot) with only the visible games.
   - Launch (`Emu/Cell/lv2/sys_process.cpp/.h`, `sys_process_spawns_a_self2`): the syscall takes `ppu` now.
-    When VSH passes a stack whose executable is `/dev_hdd0/game/<ID>/USRDIR/EBOOT.BIN` (or
-    `/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN`), the PS4 build logs
+    When VSH passes a stack whose executable is `/dev_hdd0/game/<ID>/USRDIR/EBOOT.BIN`, the PS4 build logs
     `sys_process_spawns_a_self2: XMB game launch: <folder>` and calls
     `ps4_xmb_boot_game_in_fresh_process(folder)` (host folder from `vfs::get` after removing
     `/USRDIR/EBOOT.BIN`); the non-PS4 build calls `lv2_exitspawn` with the parsed argv/envp. Other VSH
-    calls stay as before (CELL_OK).
+    calls stay as before (CELL_OK); a non-HDD path that names `/dev_hdd0/game/` or `/dev_bdvd/` logs
+    `sys_process_spawns_a_self2: VSH executable <path> is not an HDD game EBOOT`. The `/dev_bdvd` branch of
+    the first build was removed (no disc is mounted in the VSH process, so it was not a valid target).
   - Fresh process (`ps4/ps4_main.cpp`, `ps4_xmb_boot_game_in_fresh_process`): writes the game folder into
     `/data/rpcs3/launch.txt`, sets the emulation threads to priority 767
     (`ps4_emulation_out_of_the_way`, restored to 700 if the system call returns), syncs the logs, and calls
@@ -3055,11 +3060,17 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     reads license type 2 and decrypts with its `.rap` key as in Big Picture mode. Not verified on the
     console yet: if VSH still refuses the launch, the next log shows whether it got past the Free DRM
     notice and whether `sys_process_spawns_a_self2: XMB game launch` appears.
+  - An audit of the first v03.22 build found that the metadata DB reset was only in the launch.txt boot
+    branches, not on the Big Picture path (which boots `vsh.self` in the same process): fixed with the
+    call in `ps4_boot_in_fresh_process`. It also found the folder filter tried `PARAM.SFO` for `.` and
+    `..` (fixed: dot entries are skipped) and that the marker was written even when making `mms/db`
+    failed (fixed as above). The audit was run once; its other notes (restart helper duplication, using
+    `NPD_HEADER` instead of byte checks, split reads) were not changed.
   - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (no warning from the changed files; the unused `ppu`
     warning of the first v03.22 build is gone), `scripts/check-eboot.sh` exit 0 (`segments OK`, `data
     sections inside the file image`). Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided
-    shipping build), executable 128,295,528 bytes (`/home/bear5/rpcs3-build/oelf/v03.22.elf`), package
-    `rpcs3-v03.22.pkg` 119,537,664 bytes, md5 `0c51cd846718f64cb09436fa6d897fe8`;
+    shipping build), executable 128,295,592 bytes (`/home/bear5/rpcs3-build/oelf/v03.22.elf`), package
+    `rpcs3-v03.22.pkg` 119,537,664 bytes, md5 `bb6870d1201cd6db4385b05d3dcbd810`;
     `patches/rpcs3-ps4.patch` regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.22.pkg` with
     `--keep-old` and the read-back md5 was the same. Not tried on the console yet (the v03.21 session log
     ends at 0:17:09; the console was idle).

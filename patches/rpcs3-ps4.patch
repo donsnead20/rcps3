@@ -9335,7 +9335,7 @@ index b405788ca..310328ac4 100644
  
  		std::lock_guard lock(queue.mutex);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_fs.cpp b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
-index bda5127e0..cc9eed0b3 100644
+index bda5127e0..ef4738b87 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_fs.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
 @@ -13,6 +13,7 @@
@@ -9453,12 +9453,13 @@ index bda5127e0..cc9eed0b3 100644
  	file->reads_total += read_bytes;
  
  	const u64 read_end = file->schedule_read(read_bytes, read_start, read_offset);
-@@ -1833,6 +1888,26 @@ error_code sys_fs_opendir(ppu_thread& ppu, vm::cptr<char> path, vm::ptr<u32> fd)
+@@ -1833,6 +1888,27 @@ error_code sys_fs_opendir(ppu_thread& ppu, vm::cptr<char> path, vm::ptr<u32> fd)
  			// Preprocess entries
  			data.back().name = vfs::unescape(data.back().name);
  
 +			// VSH shows folders without a valid game PARAM.SFO, Game Data (GD) and RPCS3's test folder as Corrupted Data
-+			if (Emu.IsVsh() && (vpath == "/dev_hdd0/game"sv || vpath == "/dev_hdd0/game/"sv) && data.back().is_directory)
++			if (Emu.IsVsh() && (vpath == "/dev_hdd0/game"sv || vpath == "/dev_hdd0/game/"sv) && data.back().is_directory
++				&& data.back().name != "."sv && data.back().name != ".."sv)
 +			{
 +				const std::string& name = data.back().name;
 +				bool hide = name == "TEST12345"sv;
@@ -9480,7 +9481,7 @@ index bda5127e0..cc9eed0b3 100644
  			if (!data.back().is_directory && data.back().name == "."sv)
  			{
  				// Files hidden from emulation
-@@ -2571,6 +2646,11 @@ error_code sys_fs_fcntl(ppu_thread& ppu, u32 fd, u32 op, vm::ptr<void> _arg, u32
+@@ -2571,6 +2647,11 @@ error_code sys_fs_fcntl(ppu_thread& ppu, u32 fd, u32 op, vm::ptr<void> _arg, u32
  			? file->op_read(arg->buf, arg->size, op_pos)
  			: file->op_write(arg->buf, arg->size);
  
@@ -9552,7 +9553,7 @@ index e5c556d3b..c990d1f89 100644
  
  	const s32 success = lv2_obj::yield(ppu) ? CELL_OK : CELL_CANCEL;
 diff --git a/rpcs3/Emu/Cell/lv2/sys_process.cpp b/rpcs3/Emu/Cell/lv2/sys_process.cpp
-index 614b1f3fe..4bb0d6cf4 100644
+index 614b1f3fe..f0ddd13c5 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_process.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_process.cpp
 @@ -431,6 +431,11 @@ void _sys_process_exit2(ppu_thread& ppu, s32 status, vm::ptr<sys_exit2_param> ar
@@ -9583,7 +9584,7 @@ index 614b1f3fe..4bb0d6cf4 100644
  		std::string disc;
  
  		if (Emu.GetCat() == "DG" || Emu.GetCat() == "GD")
-@@ -548,10 +562,79 @@ void sys_process_exit3(ppu_thread& ppu, s32 status)
+@@ -548,10 +562,83 @@ void sys_process_exit3(ppu_thread& ppu, s32 status)
  	return _sys_process_exit(ppu, status, 0, 0);
  }
  
@@ -9610,10 +9611,14 @@ index 614b1f3fe..4bb0d6cf4 100644
 +
 +	const std::string path = executable.get_ptr();
 +	const bool is_hdd_game = path.starts_with("/dev_hdd0/game/"sv) && path.ends_with("/USRDIR/EBOOT.BIN"sv);
-+	const bool is_disc_game = path == "/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN"sv;
 +
-+	if (!is_hdd_game && !is_disc_game)
++	if (!is_hdd_game)
 +	{
++		if (path.find("/dev_hdd0/game/") != std::string::npos || path.find("/dev_bdvd/") != std::string::npos)
++		{
++			sys_process.warning("sys_process_spawns_a_self2: VSH executable %s is not an HDD game EBOOT", path.c_str());
++		}
++
 +		return CELL_OK;
 +	}
 +
@@ -24777,10 +24782,10 @@ index 000000000..c920b31a1
 +}
 diff --git a/rpcs3/ps4/ps4_main.cpp b/rpcs3/ps4/ps4_main.cpp
 new file mode 100644
-index 000000000..95ad7fa5d
+index 000000000..23d90a60d
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_main.cpp
-@@ -0,0 +1,3910 @@
+@@ -0,0 +1,3922 @@
 +// rpcs3: RPCS3's PS4 frontend.
 +//
 +// No Qt: the emulator's callbacks are set up here (as rpcs3/headless_application.cpp and
@@ -25759,8 +25764,17 @@ index 000000000..95ad7fa5d
 +// analysis every time; booted directly it ran - v01.93)
 +static bool s_boot_direct = false;
 +
++static void ps4_emulation_out_of_the_way();
++static void ps4_xmb_reset_metadata_db_once();
++
 +bool ps4_boot_in_fresh_process(const std::string& path, const std::string& title_id = {})
 +{
++	if (path.ends_with("/vsh/module/vsh.self"))
++	{
++		// The XMB's first start from Big Picture boots vsh.self in this process, so clear the old database here too
++		ps4_xmb_reset_metadata_db_once();
++	}
++
 +	const bool direct = !title_id.empty() && fs::is_file(ps4::c_data_root + "/boot-direct-" + title_id + ".txt");
 +
 +	if (!g_ps4_game_ran.load() && !direct)
@@ -25783,8 +25797,6 @@ index 000000000..95ad7fa5d
 +
 +// Launch a game from VSH's XMB in a fresh process: launch.txt holds the game folder (Big Picture hands over to
 +// it after a few frames, the way picking the game there does), so it gets its own config and game DB settings
-+static void ps4_emulation_out_of_the_way();
-+
 +bool ps4_xmb_boot_game_in_fresh_process(const std::string& path)
 +{
 +	if (!fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, path + "\n"))
@@ -25831,13 +25843,18 @@ index 000000000..95ad7fa5d
 +
 +		if (!fs::create_dir(db))
 +		{
-+			ps4_trace("xmb: could not create %s (%s)", db.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
++			ps4_trace("xmb: could not create %s (%s), putting the old database back", db.c_str(), fmt::format("%s", fs::g_tls_error).c_str());
++			fs::rename(backup, db, false);
++			return;
 +		}
 +
 +		ps4_trace("xmb: cleared the old metadata database (backup: %s), VSH will build it again", backup.c_str());
 +	}
 +
-+	fs::write_file(marker, fs::rewrite, "v03.22\n");
++	if (!fs::write_file(marker, fs::rewrite, "v03.22\n"))
++	{
++		ps4_trace("xmb: could not write %s", marker.c_str());
++	}
 +}
 +
 +// lv2_obj::wait_timeout: false = not used, sleep the usual way
