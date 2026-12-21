@@ -218,6 +218,13 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   with 38 hard syncs a second (60 frames/s and 0 hard syncs without the hint). The hint now animates
   only while no frame was presented for 100 ms (a compile froze the picture); frames at 10 frames/s or
   more keep their flips. No cache change: v03.19 compiles nothing again.
+- **Shorter PPU compile freezes when `vsh.self` loads modules (v03.20):** a module that `vsh.self` loads
+  while it runs uses its optimized code when it is in the cache; if not, it uses the fast code (a cache
+  load, or a compile expected about 3.6 times shorter than the optimized one), and the optimized part is compiled
+  in the background by one low priority thread for the next load. The `vsh.self` boot compile and games
+  keep the optimized code generator. Cache names are unchanged (`v8-kup27` optimized, `v8-kup07` fast),
+  so the optimized parts already in the cache load as before and fast objects of v03.15-v03.17 load
+  again for such modules. Create an empty `/data/rpcs3/no-ppu-fast-first.txt` to turn it off.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

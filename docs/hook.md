@@ -2927,3 +2927,44 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
     `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.19.pkg` with `--keep-old` to the console and the
     read-back md5 was the same. Not measured on the console yet.
+- **v03.20** (built, packaged and uploaded 2026-12-21, not yet measured on the console): the modules that
+  `vsh.self` loads while it runs no longer freeze the picture for tens of seconds when their optimized
+  code is not cached yet (v03.18: 7 freezes, 0.0 frames/s stretches of 5-35 s in one XMB session, see
+  v03.18/v03.19 above).
+  - Facts from the v03.18 session (console logs `cache/RPCS3.log` and `hang.log` of 2026-12-20): 200
+    parts compiled, 4097 s of the 4466 s CPU time in LLVM's code generator (92%, O3); each part is at
+    most 100 KiB of guest code (about 4,000-5,600 blocks, each block its own LLVM function). One part
+    takes about 10 s of O3 codegen alone, 20-30 s when 5-7 workers run together. The freezes at trace
+    250.8, 321.0, 356.2, 501.8, 672.4, 717.7 and 788.1 s are synchronous `ppu_initialize` calls on the
+    main thread or on loader threads that block the UI. Host test (llc 23.1.7, one 100 KiB part): -O0
+    0.46-0.51 s, -O1/-O2/-O3 1.59-1.65 s (the levels differ little, the fast generator is the gain);
+    v03.17 fast code ran at 41.9 host instructions per block against 15.3 optimized (Air Paint 60
+    frames/s at main thread 31-34% against 60 frames/s at 20-21% optimized).
+  - Change (`Emu/Cell/PPUThread.cpp`): for a module loaded during emulation (a guest CPU thread in
+    `vsh.self`; not `cpu == nullptr` like the `vsh.self` boot compile, not titles, no far jumps recorded
+    for the part, module segments not above 32 MiB): if the optimized object (`v8-kup27-...`, same name as
+    v03.18) is in the cache, it is used as before. Else the fast object (`v8-kup07-...`, the
+    v03.15-v03.17 name) is used - a cache load when it exists, else a fast compile - and the optimized
+    object is compiled afterward in the background by one worker thread named `PPU BG` at priority 767
+    (below the emulation's threads; it shows in the perf lines when busy and takes a permit from the
+    same `jit_core_allocator` semaphore as the foreground compile workers, so no more LLVM compiles run
+    at once than cores) from a private copy of the module's segments, `relocs` and function list, into
+    the normal cache. A part already in the queue is queued once. The running module keeps the fast code until its next load or the next start; the
+    background worker only writes cache objects and does not touch running code. Trace lines: `ppu bg:
+    <module>: N part(s) fast now, normal code generator in the background`, `ppu bg: <module>: N part(s)
+    queued for the normal code generator`, `ppu bg: <obj>: in the cache` (or `not written`). The fast compile itself uses the
+    same worker pool as before (up to 7 workers at 767). An empty `no-ppu-fast-first.txt` in the config
+    folder turns it off. The `vsh.self` boot compile, `ppu-fast-codegen-vsh.txt` (fast code for all vsh
+    parts, no background work) and titles are unchanged.
+  - Cache: no new names. The 200 `v8-kup27` parts the console holds from v03.18 load without compiling;
+    fast `v8-kup07` objects of v03.15-v03.17 load again for modules that have no optimized part yet.
+    Installing v03.20 alone compiles nothing.
+  - Not measured on the console yet: the frozen time per missing part is expected about 3.6 times
+    shorter (from the host llc test and the v03.17 fast-code counts above), and the XMB may lose some
+    frames while the background worker compiles (the worker runs at 767, the XMB at 700).
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,295,024 bytes (`/home/bear5/rpcs3-build/oelf/v03.20.elf`), package `rpcs3-v03.20.pkg`
+    119,537,664 bytes, md5 `00ae4c2177a848782688741974901fff`; `scripts/build-rpcs3.sh` and
+    `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
+    `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.20.pkg` with `--keep-old` to the console and the
+    read-back md5 was the same. Not measured on the console yet.

@@ -2792,16 +2792,18 @@ index eeda8bda2..bee218c33 100644
  	{
  		lock.unlock();
 diff --git a/rpcs3/Emu/Cell/PPUThread.cpp b/rpcs3/Emu/Cell/PPUThread.cpp
-index 6794294f5..9953ecef7 100644
+index 6794294f5..e8c4b56da 100644
 --- a/rpcs3/Emu/Cell/PPUThread.cpp
 +++ b/rpcs3/Emu/Cell/PPUThread.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,7 @@
  #include "stdafx.h"
++#include <condition_variable>
++#include <unordered_set>
 +#include "lv2/ps4_wait_trace.h"
  #include "Utilities/JIT.h"
  #include "Utilities/StrUtil.h"
  #include "util/serialization.hpp"
-@@ -43,6 +44,9 @@
+@@ -43,6 +46,9 @@
  #include <llvm/Analysis/CGSCCPassManager.h>
  #include <llvm/Analysis/LoopAnalysisManager.h>
  #include <llvm/Passes/PassBuilder.h>
@@ -2811,19 +2813,20 @@ index 6794294f5..9953ecef7 100644
  #include <llvm/Transforms/Scalar/EarlyCSE.h>
  #ifdef _MSC_VER
  #pragma warning(pop)
-@@ -168,6 +172,11 @@ bool serialize<ppu_thread::cr_bits>(utils::serial& ar, typename ppu_thread::cr_b
+@@ -168,6 +174,12 @@ bool serialize<ppu_thread::cr_bits>(utils::serial& ar, typename ppu_thread::cr_b
  	return true;
  }
  
 +#ifdef __ORBIS__
 +void ps4_trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 +bool ps4_ppu_fast_codegen();
++extern "C" void ps4_watch_thread(const char* name);
 +#endif
 +
  extern void ppu_initialize();
  extern void ppu_finalize(const ppu_module<lv2_obj>& info, bool force_mem_release = false);
  extern bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only = false, u64 file_size = 0);
-@@ -3846,12 +3855,32 @@ static bool ppu_store_reservation(ppu_thread& ppu, u32 addr, u64 reg_value)
+@@ -3846,12 +3858,32 @@ static bool ppu_store_reservation(ppu_thread& ppu, u32 addr, u64 reg_value)
  
  extern bool ppu_stwcx(ppu_thread& ppu, u32 addr, u32 reg_value)
  {
@@ -2856,7 +2859,7 @@ index 6794294f5..9953ecef7 100644
  }
  
  struct jit_core_allocator
-@@ -4833,7 +4862,22 @@ extern void ppu_initialize()
+@@ -4833,7 +4865,22 @@ extern void ppu_initialize()
  
  	const std::string mount_point = vfs::get("/dev_flash/");
  
@@ -2880,7 +2883,7 @@ index 6794294f5..9953ecef7 100644
  
  	if (compile_fw || dev_flash_located)
  	{
-@@ -4862,7 +4906,10 @@ extern void ppu_initialize()
+@@ -4862,7 +4909,10 @@ extern void ppu_initialize()
  
  	progress_dialog.reset();
  
@@ -2892,7 +2895,7 @@ index 6794294f5..9953ecef7 100644
  
  	if (Emu.IsStopped())
  	{
-@@ -4887,9 +4934,118 @@ extern void ppu_initialize()
+@@ -4887,9 +4937,253 @@ extern void ppu_initialize()
  	}
  }
  
@@ -2973,14 +2976,25 @@ index 6794294f5..9953ecef7 100644
 +	return s_on;
 +}
 +
++// v03.20: "fast-first" for modules vsh loads while it runs (not the vsh boot compile, not titles): the normal
++// optimized object when it is in the cache, else the fast object now (load or fast compile) and the normal
++// object compiled in the background for the next load. no-ppu-fast-first.txt switches it off.
++static bool ps4_ppu_fast_first()
++{
++	static const bool s_on = ps4_ppu_switch("no-ppu-fast-first.txt");
++	return s_on;
++}
++
 +// The cache name of a compiled part: "v8-kusa" as upstream (all three off), "v8-kuso" with ppu-o2 alone, else "v8-kup<bits>"
 +// Fast codegen (ps4_ppu_fast_codegen) is not in these bits for titles: it changes compile time and run speed, not the
 +// result, so old and new objects share the name and remain valid. v03.18: bit 32 marks vsh with the normal (not fast)
 +// code generator, so the fast-codegen vsh objects of v03.15-v03.17 ("v8-kup07") are not loaded by default and stay
 +// valid for ppu-fast-codegen-vsh.txt.
-+static std::string ps4_ppu_cache_tag()
++// v03.20: fast_codegen says which code generator the object is for. For vsh the fast objects keep "v8-kup07"
++// and the normal ones "v8-kup27", so both exist side by side (see ps4_ppu_fast_first).
++static std::string ps4_ppu_cache_tag(bool fast_codegen = false)
 +{
-+	const u32 bits = (ps4_ppu_live_on() ? 1 : 0) | (ps4_ppu_thin_checks() ? 2 : 0) | (ps4_ppu_vmaddfp_fast() ? 4 : 0) | (ps4_ppu_live_on() && ps4_ppu_live_poison() ? 8 : 0) | (ps4_ppu_o2() ? 16 : 0) | (Emu.IsVsh() && !ps4_ppu_fast_codegen() ? 32 : 0);
++	const u32 bits = (ps4_ppu_live_on() ? 1 : 0) | (ps4_ppu_thin_checks() ? 2 : 0) | (ps4_ppu_vmaddfp_fast() ? 4 : 0) | (ps4_ppu_live_on() && ps4_ppu_live_poison() ? 8 : 0) | (ps4_ppu_o2() ? 16 : 0) | (Emu.IsVsh() && !fast_codegen ? 32 : 0);
 +
 +	if (bits == 0)
 +	{
@@ -2998,6 +3012,130 @@ index 6794294f5..9953ecef7 100644
 +static atomic_t<u64> s_ps4_live_blocks{0}, s_ps4_live_opaque{0}, s_ps4_live_stores{0}, s_ps4_live_dead{0}, s_ps4_live_dead_gpr{0}, s_ps4_live_dead_cr{0};
 +#endif
 +
++struct ppu_workload_entry
++{
++	std::string obj_name;
++	ppu_module<lv2_obj> part;
++	bool fast_codegen = false;
++
++	ppu_workload_entry(std::string&& _obj_name, ppu_module<lv2_obj>&& _part, bool _fast_codegen)
++		: obj_name(std::move(_obj_name)), part(std::move(_part)), fast_codegen(_fast_codegen)
++	{
++	}
++};
++
++#ifdef __ORBIS__
++// v03.20: a part of a module that vsh loads while it runs, first given the fast code and queued here to be
++// compiled with the normal code generator in the background
++struct ps4_bg_ppu_job
++{
++	std::shared_ptr<u8[]> memory; // private copy of the module's segments
++	std::shared_ptr<ppu_module<lv2_obj>> module; // skeleton: funcs, relocs, name, path, segments above
++	std::shared_ptr<ppu_module<lv2_obj>> part; // the part to compile; its parent is module
++	std::string cache_path;
++	std::string obj_name;
++};
++
++// One low priority worker (767, below the emulation's threads like the PPU compile workers) compiles the queued
++// parts into the normal cache. It only writes cache objects; the running code is not touched.
++static void ps4_bg_ppu_enqueue(std::vector<ps4_bg_ppu_job>&& jobs)
++{
++	struct state_t
++	{
++		std::mutex mutex;
++		std::condition_variable cv;
++		std::deque<ps4_bg_ppu_job> queue;
++		std::unordered_set<std::string> queued; // object names in the queue (a module may load again before its turn)
++		bool started = false;
++	};
++
++	// Never freed: the worker may still wait here at program exit
++	static const auto state = new state_t;
++	std::lock_guard lock(state->mutex);
++
++	for (auto& job : jobs)
++	{
++		if (state->queued.insert(job.obj_name).second)
++		{
++			state->queue.emplace_back(std::move(job));
++		}
++	}
++
++	if (!state->started)
++	{
++		state->started = true;
++
++		std::thread([]
++		{
++			// Name in the perf lines and hang.log, like the foreground compile workers
++			ps4_watch_thread("PPU BG");
++			thread_ctrl::scoped_priority low_prio(-1);
++
++			while (true)
++			{
++				ps4_bg_ppu_job job;
++
++				{
++					std::unique_lock lock(state->mutex);
++					state->cv.wait(lock, [] { return !state->queue.empty(); });
++
++					if (Emu.IsStopped())
++					{
++						// Work of an emulation that has ended
++						for (const auto& dropped : state->queue)
++						{
++							state->queued.erase(dropped.obj_name);
++						}
++
++						state->queue.clear();
++						continue;
++					}
++
++					job = std::move(state->queue.front());
++					state->queue.pop_front();
++				}
++
++				bool stopped = false;
++				bool written = false;
++
++				{
++					// Same cap as the foreground compile workers: not more LLVM compiles at once than threads
++					std::lock_guard core_lock(g_fxo->get<jit_core_allocator>().sem);
++					stopped = Emu.IsStopped();
++
++					if (!stopped && !jit_compiler::check(job.cache_path + job.obj_name))
++					{
++						// The watchdog thread must not see this as a hang
++						g_watchdog_hold_ctr++;
++
++						{
++							jit_compiler jit({}, g_cfg.core.llvm_cpu.to_string(), jit_compiler::flag_auxiliary);
++							ppu_initialize2(jit, *job.part, job.cache_path, job.obj_name);
++						}
++
++						g_watchdog_hold_ctr--;
++					}
++
++					written = !stopped && fs::is_file(job.cache_path + job.obj_name);
++				}
++
++				{
++					std::lock_guard lock(state->mutex);
++					state->queued.erase(job.obj_name);
++				}
++
++				if (!stopped)
++				{
++					ps4_trace("ppu bg: %s: %s", job.obj_name.c_str(), written ? "in the cache" : "not written");
++				}
++			}
++		}).detach();
++	}
++
++	state->cv.notify_one();
++}
++#endif
++
  bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_size)
  {
  	ppu_log.notice("Entering ppu_initialize(const ppu_module&..)");
@@ -3011,24 +3149,261 @@ index 6794294f5..9953ecef7 100644
  
  	struct log_guard
  	{
-@@ -5587,7 +5743,11 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5029,7 +5323,7 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 	const u32 reloc = info.is_relocatable ? ::at32(info.segs, 0).addr : 0;
+ 
+ 	// Info sent to threads
+-	std::vector<std::pair<std::string, ppu_module<lv2_obj>>> workload;
++	std::vector<ppu_workload_entry> workload;
+ 
+ 	// Info to load to main JIT instance (true - compiled)
+ 	std::vector<std::pair<std::string, bool>> link_workload;
+@@ -5042,6 +5336,87 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 
+ 	const cpu_thread* cpu = cpu_thread::get_current();
+ 
++	#ifdef __ORBIS__
++		// v03.20: parts that get the fast code now and the normal code generator in the background
++		struct ps4_bg_queued_t
++		{
++			std::string opt_name;
++			std::shared_ptr<ppu_module<lv2_obj>> part;
++		};
++
++		std::vector<ps4_bg_queued_t> ps4_bg_parts;
++		std::shared_ptr<u8[]> ps4_bg_memory;
++		std::shared_ptr<ppu_module<lv2_obj>> ps4_bg_module;
++
++		// A private copy of the module for the background compile: the running module can be unloaded or changed
++		// before the background worker reads its code
++		const auto ps4_bg_copy_part = [&](const ppu_module<lv2_obj>& src) -> std::shared_ptr<ppu_module<lv2_obj>>
++		{
++			if (!ps4_bg_module)
++			{
++				constexpr usz c_max_size = 32 << 20;
++				usz total = 0;
++				bool too_big = false;
++
++				for (const auto& seg : info.segs)
++				{
++					const usz aligned = (static_cast<usz>(seg.size) + 4095) & ~usz{4095};
++
++					if (aligned > c_max_size || total > c_max_size - aligned)
++					{
++						too_big = true;
++						break;
++					}
++
++					total += aligned;
++				}
++
++				// A large module keeps the normal way: do not copy tens of MiB for a background compile
++				if (too_big)
++				{
++					return nullptr;
++				}
++
++				auto memory = std::shared_ptr<u8[]>(new u8[total ? total : 1]);
++				auto module = std::make_shared<ppu_module<lv2_obj>>();
++				module->copy_part(info);
++				module->parent = nullptr;
++				module->allocations.clear();
++				module->funcs = info.funcs;
++				module->relocs = info.relocs;
++
++				usz pos = 0;
++
++				for (usz i = 0; i < module->segs.size(); i++)
++				{
++					auto& seg = module->segs[i];
++
++					if (seg.size && info.segs[i].ptr)
++					{
++						std::memcpy(memory.get() + pos, info.segs[i].ptr, seg.size);
++						seg.ptr = memory.get() + pos;
++					}
++					else
++					{
++						seg.ptr = nullptr;
++					}
++
++					pos += (static_cast<usz>(seg.size) + 4095) & ~usz{4095};
++				}
++
++				ps4_bg_memory = std::move(memory);
++				ps4_bg_module = std::move(module);
++			}
++
++			auto part = std::make_shared<ppu_module<lv2_obj>>();
++			part->copy_part(*ps4_bg_module);
++			part->local_bounds = src.local_bounds;
++			part->jit_bounds = src.jit_bounds;
++			part->excluded_funcs = src.excluded_funcs;
++			return part;
++		};
++	#endif
++
+ 	for (auto& func : info.get_funcs())
+ 	{
+ 		if (func.size == 0)
+@@ -5393,6 +5768,7 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 
+ 		// Compute module hash to generate (hopefully) unique object name
+ 		std::string obj_name;
++		std::string obj_suffix;
+ 		{
+ 			sha1_context ctx;
+ 			u8 output[20];
+@@ -5586,8 +5962,8 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 			if (g_cfg.core.set_daz_and_ftz)
  				settings += ppu_settings::daz_and_ftz;
  
- 			// Write version, hash, CPU, settings
-+#ifdef __ORBIS__
-+			fmt::append(obj_name, "%s-%s-%s-%s.obj", ps4_ppu_cache_tag(), fmt::base57(output, 16), fmt::base57(settings), jit_compiler::cpu(g_cfg.core.llvm_cpu.to_string()));
-+#else
- 			fmt::append(obj_name, "v8-kusa-%s-%s-%s.obj", fmt::base57(output, 16), fmt::base57(settings), jit_compiler::cpu(g_cfg.core.llvm_cpu.to_string()));
-+#endif
+-			// Write version, hash, CPU, settings
+-			fmt::append(obj_name, "v8-kusa-%s-%s-%s.obj", fmt::base57(output, 16), fmt::base57(settings), jit_compiler::cpu(g_cfg.core.llvm_cpu.to_string()));
++			// Write hash, CPU, settings (the cache tag is added below, after the code generator is chosen)
++			fmt::append(obj_suffix, "%s-%s-%s.obj", fmt::base57(output, 16), fmt::base57(settings), jit_compiler::cpu(g_cfg.core.llvm_cpu.to_string()));
  		}
  
  		if (cpu ? cpu->state.all_of(cpu_flag::exit) : Emu.IsStopped())
-@@ -5717,12 +5877,17 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5597,36 +5973,74 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 
+ 		module_counter++;
+ 
+-		if (!check_only)
+-		{
+-			link_workload.emplace_back(obj_name, false);
+-		}
++		#ifdef __ORBIS__
++				// v03.20: fast-first for a module loaded during emulation (vsh): the normal optimized object when it is
++				// already in the cache, else the fast object now (about 3.6 times less CPU time to load or compile) and
++				// the normal object is compiled in the background for the next load
++				bool part_fast = ps4_ppu_fast_codegen();
++				bool cache_hit = false;
+ 
+-		// Check object file
+-		if (jit_compiler::check(cache_path + obj_name))
+-		{
+-			if (!is_being_used_in_emulation && !check_only)
+-			{
+-				ppu_log.success("LLVM: Module exists: %s", obj_name);
+-				link_workload.pop_back();
+-			}
++				if (!check_only && !part_fast && Emu.IsVsh() && ps4_ppu_fast_first() && is_being_used_in_emulation && cpu && shared_map->empty())
++				{
++					const std::string opt_name = ps4_ppu_cache_tag(false) + "-" + obj_suffix;
++					obj_name = opt_name;
+ 
+-			continue;
+-		}
++					if (jit_compiler::check(cache_path + opt_name))
++					{
++						cache_hit = true;
++					}
++					else if (auto bg_part = ps4_bg_copy_part(part))
++					{
++						ps4_bg_parts.push_back({opt_name, std::move(bg_part)});
++						obj_name = ps4_ppu_cache_tag(true) + "-" + obj_suffix;
++						part_fast = true;
+ 
+-		if (check_only)
+-		{
+-			return true;
+-		}
++						if (jit_compiler::check(cache_path + obj_name))
++						{
++							cache_hit = true;
++						}
++					}
++				}
++				else
++				{
++					obj_name = ps4_ppu_cache_tag(part_fast) + "-" + obj_suffix;
++				}
++		#else
++				obj_name = "v8-kusa-" + obj_suffix;
++				constexpr bool part_fast = false;
++				constexpr bool cache_hit = false;
++		#endif
++
++				if (!check_only)
++				{
++					link_workload.emplace_back(obj_name, false);
++				}
++
++				// Check object file
++				if (cache_hit || jit_compiler::check(cache_path + obj_name))
++				{
++					if (!is_being_used_in_emulation && !check_only)
++					{
++						ppu_log.success("LLVM: Module exists: %s", obj_name);
++						link_workload.pop_back();
++					}
+ 
+-		// Remember, used in ppu_initialize(void)
+-		compiled_new = true;
++					continue;
++				}
++
++				if (check_only)
++				{
++					return true;
++				}
++
++				// Remember, used in ppu_initialize(void)
++				compiled_new = true;
+ 
+-		// Adjust information (is_compiled)
+-		link_workload.back().second = true;
++				// Adjust information (is_compiled)
++				link_workload.back().second = true;
+ 
+-		// Fill workload list for compilation
+-		workload.emplace_back(std::move(obj_name), std::move(part));
++				// Fill workload list for compilation
++				workload.emplace_back(std::move(obj_name), std::move(part), part_fast);
+ 	}
+ 
+ 	if (check_only)
+@@ -5634,6 +6048,12 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 		return false;
+ 	}
+ 
++	#ifdef __ORBIS__
++		if (!ps4_bg_parts.empty())
++		{
++			ps4_trace("ppu bg: %s: %zu part(s) fast now, normal code generator in the background", info.name.c_str(), ps4_bg_parts.size());
++		}
++	#endif
+ 	if (g_progr_ftotal_bits && file_size)
+ 	{
+ 		g_progr_fknown_bits += file_size;
+@@ -5662,14 +6082,14 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 		{
+ 			const std::add_pointer_t<atomic_t<u64>> work_cv;
+ 			const std::add_pointer_t<atomic_t<u64>> work_done;
+-			std::vector<std::pair<std::string, ppu_module<lv2_obj>>>& workload;
++			std::vector<ppu_workload_entry>& workload;
+ 			const ppu_module<lv2_obj>& main_module;
+ 			const std::string& cache_path;
+ 			const cpu_thread* cpu;
+ 
+ 			std::unique_lock<decltype(jit_core_allocator::sem)> core_lock;
+ 
+-			thread_op(atomic_t<u64>* _work_cv, atomic_t<u64>* _work_done, std::vector<std::pair<std::string, ppu_module<lv2_obj>>>& workload
++			thread_op(atomic_t<u64>* _work_cv, atomic_t<u64>* _work_done, std::vector<ppu_workload_entry>& workload
+ 				, const cpu_thread* cpu, const ppu_module<lv2_obj>& main_module, const std::string& cache_path, decltype(jit_core_allocator::sem)& sem) noexcept
+ 
+ 				: work_cv(_work_cv)
+@@ -5716,13 +6136,20 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 					}
  
  					// Keep allocating workload
- 					const auto& [obj_name, part] = std::as_const(workload)[i];
+-					const auto& [obj_name, part] = std::as_const(workload)[i];
++					const auto& entry = std::as_const(workload)[i];
++					const auto& obj_name = entry.obj_name;
++					const auto& part = entry.part;
 +#ifdef __ORBIS__
-+					const bool fast_codegen = ps4_ppu_fast_codegen();
++					const bool fast_codegen = entry.fast_codegen;
 +#else
 +					constexpr bool fast_codegen = false;
 +#endif
@@ -3043,7 +3418,7 @@ index 6794294f5..9953ecef7 100644
  						ppu_initialize2(jit2, part, cache_path, obj_name);
  					}
  
-@@ -5816,6 +5981,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5816,6 +6243,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		usz mod_index = umax;
  
  		ppu_log.notice("Loading %u modules", link_workload.size());
@@ -3063,7 +3438,7 @@ index 6794294f5..9953ecef7 100644
  
  		for (const auto& [obj_name, is_compiled] : link_workload)
  		{
-@@ -5826,6 +6004,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5826,6 +6266,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  				break;
  			}
  
@@ -3073,7 +3448,30 @@ index 6794294f5..9953ecef7 100644
  			if (!failed_to_load && !jits[mod_index / c_modules_per_jit]->add(cache_path + obj_name))
  			{
  				ppu_log.error("LLVM: Failed to load module %s", obj_name);
-@@ -6050,14 +6231,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -5855,6 +6298,22 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+ 		return compiled_new;
+ 	}
+ 
++	#ifdef __ORBIS__
++		if (!ps4_bg_parts.empty() && ps4_bg_module && ps4_bg_memory)
++		{
++			std::vector<ps4_bg_ppu_job> jobs;
++			jobs.reserve(ps4_bg_parts.size());
++
++			for (auto& [opt_name, part] : ps4_bg_parts)
++			{
++				jobs.push_back({ps4_bg_memory, ps4_bg_module, std::move(part), cache_path, std::move(opt_name)});
++			}
++
++			ps4_trace("ppu bg: %s: %zu part(s) queued for the normal code generator", info.name.c_str(), jobs.size());
++			ps4_bg_ppu_enqueue(std::move(jobs));
++		}
++	#endif
++
+ 	// Jit can be null if the loop doesn't ever enter.
+ #ifdef __APPLE__
+ 	pthread_jit_write_protect_np(false);
+@@ -6050,14 +6509,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  		pb.registerLoopAnalyses(lam);
  		pb.crossRegisterProxies(lam, fam, cgam, mam);
  
@@ -3101,7 +3499,7 @@ index 6794294f5..9953ecef7 100644
  
  		// Translate functions
  		// Start with the lowest bound of the module, function list is sorted
-@@ -6084,6 +6278,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6084,6 +6556,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  				// Translate
  				if ([[maybe_unused]] const auto func = translator.Translate(mod_func))
  				{
@@ -3116,7 +3514,7 @@ index 6794294f5..9953ecef7 100644
  #ifdef ARCH_X64 // TODO
  					// Run optimization passes
  					fpm.run(*func, fam);
-@@ -6097,6 +6299,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6097,6 +6577,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  			}
  		}
  
