@@ -2984,8 +2984,9 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `Emu/RSX/VK/VKPresent.cpp` (`ps4_wait_present`), `Emu/Cell/lv2/sys_rsx.cpp` (`set_rsx_dmactl`),
     `Emu/RSX/Overlays/overlay_manager.cpp` (input thread join),
     `Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp` (create/close waits). Loops that already sleep
-    (`RSXFIFO.cpp`, `sys_timer.cpp`) are unchanged. An empty `no-ps4-backoff.txt` in the config folder
-    turns the backoff off (loops spin as in v03.20).
+    (`RSXFIFO.cpp`, `sys_timer.cpp`) are unchanged. `pause()` replaces loops that used `utils::pause()`,
+    `yield()` replaces loops that used `std::this_thread::yield()`; with an empty `no-ps4-backoff.txt`
+    in the config folder both call the old primitive (v03.20 behaviour).
   - PPU fast-first extended (`Emu/Cell/PPUThread.cpp`): now also for the `vsh.self` boot compile (`cpu ==
     nullptr`; off file `no-ppu-fast-first-boot.txt`) and for modules with far jumps (the
     `shared_map->empty()` limit is gone). On a fresh vsh cache the 64 boot parts (217 s of optimized
@@ -2993,7 +2994,8 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     background. The background queue has two workers (`PPU BG.1`, `PPU BG.2`, priority 767) instead of
     one, and works only while vsh runs: when a title starts or the emulation ends, the queued parts are
     dropped (trace `ppu bg: not in vsh, N part(s) dropped` or `ppu bg: emulation ended, N part(s)
-    dropped`) and the next vsh load of the module queues them again. Cache names are unchanged
+    dropped`; a job already taken when vsh ends logs `ppu bg: <obj>: dropped (not in vsh)`) and the
+    next vsh load of the module queues them again. Cache names are unchanged
     (`v8-kup27` normal vsh, `v8-kup07` fast vsh); the console's 200 vsh parts stay valid and the boot
     compile hits the cache as before.
   - Cache: no new names, no SPU change. Installing v03.21 compiles nothing on a console that has the
@@ -3005,8 +3007,8 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     during vsh, memory use while the background workers compile (heap lines), and any stall where a wait
     loop now sleeps 50 us-1 ms.
   - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
-    128,295,360 bytes (`/home/bear5/rpcs3-build/oelf/v03.21.elf`), package `rpcs3-v03.21.pkg`
-    119,537,664 bytes, md5 `8953b5782169a8404035f21af0985aa3`; `scripts/build-rpcs3.sh` and
+    128,295,344 bytes (`/home/bear5/rpcs3-build/oelf/v03.21.elf`), package `rpcs3-v03.21.pkg`
+    119,537,664 bytes, md5 `5453ba69e28888924f00fbd0845196a7`; `scripts/build-rpcs3.sh` and
     `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
     `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.21.pkg` with `--keep-old` to the console and the
     read-back md5 was the same. Not measured on the console yet.
