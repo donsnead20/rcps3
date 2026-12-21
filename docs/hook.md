@@ -3108,5 +3108,35 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     (`/home/bear5/rpcs3-build/oelf/v03.23.elf`), package `rpcs3-v03.23.pkg` 119,537,664 bytes, md5
     `f84c5d8f07894c77fe43bdc9d5a5309e`; `patches/rpcs3-ps4.patch` regenerated.
     `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.23.pkg` with `--keep-old` and the read-back md5
-    was the same. Not tried on the console yet: the next log should show `NPD hash rebuilt`, then either
-    `sys_npdrm_regist_ekc` / `sys_process_spawns_a_self2: XMB game launch` or another check that fails.
+    was the same.
+  - Console result with v03.23 (two sessions, both the same): VSH read the EBOOT and logged `NPD hash
+    rebuilt`, then `sys_npdrm_check_ekc -> CELL_OK` and `syscall_475 -> CELL_OK` (no `.rif` stat). After
+    that VSH cleaned up to start the game: it closed its HID handles, stopped `game_ext_plugin.sprx`,
+    unmapped its RSX IO (`sys_rsx_context_iounmap`), destroyed its event queues, called
+    `sys_rsx_context_free(0x55555555)` and `sys_rsx_memory_free(0x5a5a5a5b)` (session time 0:50.4 in
+    the second session, 0:45.6 in the first). The screen went black and the emulator then froze:
+    `RSX [0x0000000] VM: Access violation reading location 0x60100040 (unmapped memory)`, `Emulation has
+    been frozen!` (`sys_process_spawns_a_self2` was not reached yet). 0x60100040 is `put` in the RSX
+    DMA control page at 0x60100000, which `sys_rsx_context_free` had just freed.
+  - Cause: in `sys_rsx_context_free` (`Emu/Cell/lv2/sys_rsx.cpp`) the RSX thread is stopped with
+    `render->state += cpu_flag::ret` and the main thread waits for that flag to clear. The RSX thread's
+    `cpu_task()` clears `ret` after `on_task()` returns, then enters `on_task()` again; `on_task()` only
+    parks in its startup wait loop while `rsx_thread_running` is false, and `rsx_thread_running` was set
+    to false only after the `ret` wait and the three event port/queue calls. The RSX thread therefore
+    saw `rsx_thread_running` still true, built a new `FIFO_control` on the old `ctrl` (0x60100000) and
+    read `put` there after the context memory was freed. This teardown never runs on PS3 (VSH is HLE
+    there); it runs on the PS4 port because `vsh.self` is emulated and frees its RSX context to start
+    the game.
+  - Fix (v03.24, `Emu/Cell/lv2/sys_rsx.cpp`): set `render->rsx_thread_running = false` before
+    `render->state += cpu_flag::ret`, so the RSX thread parks in `on_task()`'s wait loop after it
+    clears `ret`, until a new context is allocated or the emulation stops. No other change; cache
+    names and SPU key are unchanged.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
+    the file image`), `scripts/check-eboot.sh` exit 0. Built with `-DPS4_LTO=thin` (plain + ThinLTO,
+    not the profile-guided shipping build), executable 128,295,584 bytes
+    (`/home/bear5/rpcs3-build/oelf/v03.24.elf`), package `rpcs3-v03.24.pkg` 119,537,664 bytes, md5
+    `c37d15a0c8bdd22c39cd75ae5c55411a`; `patches/rpcs3-ps4.patch` regenerated. `tools/push_pkg.py`
+    uploaded `/data/pkg/rpcs3-v03.24.pkg` with `--keep-old` and the read-back md5 was the same. Not tried
+    on the console yet: the next log should show `NPD hash rebuilt`, the RSX teardown without an access
+    violation, and then `sys_process_spawns_a_self2: XMB game launch` and `xmb: restarting the app to
+    boot ...`, or another check that fails.

@@ -9704,7 +9704,7 @@ index 069584c1d..687428cb7 100644
 -error_code sys_process_spawns_a_self2(vm::ptr<u32> pid, u32 primary_prio, u64 flags, vm::ptr<void> stack, u32 stack_size, u32 mem_id, vm::ptr<void> param_sfo, vm::ptr<void> dbg_data);
 +error_code sys_process_spawns_a_self2([[maybe_unused]] ppu_thread& ppu, vm::ptr<u32> pid, u32 primary_prio, u64 flags, vm::ptr<void> stack, u32 stack_size, u32 mem_id, vm::ptr<void> param_sfo, vm::ptr<void> dbg_data);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
-index 3598e9194..b3f82d72b 100644
+index 3598e9194..effb3b68e 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 @@ -13,6 +13,7 @@
@@ -9761,6 +9761,18 @@ index 3598e9194..b3f82d72b 100644
  	render->display_buffers_count = 0;
  	render->current_display_buffer = 0;
  	render->label_addr = vm::cast(*lpar_reports);
+@@ -509,6 +533,11 @@ error_code sys_rsx_context_free(ppu_thread& ppu, u32 context_id)
+ 
+ 	const u32 queue_id = vm::_ptr<RsxDriverInfo>(render->driver_info)->handler_queue;
+ 
++	// PS4 port (rpcs3, v03.24): vsh.self frees its RSX context when it starts a game from the XMB.
++	// The RSX thread leaves on_task() on cpu_flag::ret, clears the flag and enters on_task() again;
++	// with rsx_thread_running already false it waits there for a new context instead of starting
++	// the FIFO loop again on the dma control memory freed below (access violation at 0x60100040).
++	render->rsx_thread_running = false;
+ 	render->state += cpu_flag::ret;
+ 
+ 	while (render->state & cpu_flag::ret)
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp b/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp
 index 10ac8aa83..dd24f1e06 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp

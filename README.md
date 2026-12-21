@@ -242,7 +242,10 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   its read buffer only, so the file on disk is not changed. The v03.22 console test showed the clean Game
   column, but the game start stopped with `80029530` (NPDRM format error): VSH also checks the NPD header
   hash, which the license change broke. v03.23 rebuilds that hash in the read buffer too, with the same
-  key (`klic_ps3_free`). Not yet tried on the console.
+  key (`klic_ps3_free`). The v03.23 console test passed the DRM and format checks, then VSH freed its
+  graphics context to start the game and the emulator froze on an RSX thread access violation (black
+  screen). v03.24 fixes that teardown: the RSX thread now waits for a new context instead of using the
+  freed FIFO control memory. Not yet tried on the console.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy
