@@ -9335,10 +9335,19 @@ index b405788ca..310328ac4 100644
  
  		std::lock_guard lock(queue.mutex);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_fs.cpp b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
-index bda5127e0..ef4738b87 100644
+index bda5127e0..ea3f4d7c8 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_fs.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
-@@ -13,6 +13,7 @@
+@@ -6,6 +6,8 @@
+ 
+ #include "Emu/Cell/PPUThread.h"
+ #include "Emu/Cell/timers.hpp"
++#include "Crypto/aes.h"
++#include "Crypto/key_vault.h"
+ #include "Crypto/unedat.h"
+ #include "Emu/system_config.h"
+ #include "Emu/VFS.h"
+@@ -13,6 +15,7 @@
  #include "Emu/IdManager.h"
  #include "Emu/system_utils.hpp"
  #include "Emu/System.h"
@@ -9346,7 +9355,7 @@ index bda5127e0..ef4738b87 100644
  #include "Emu/Cell/lv2/sys_process.h"
  
  #include <span>
-@@ -753,6 +754,14 @@ void lv2_file::wait_read(ppu_thread& ppu, u64 end)
+@@ -753,6 +756,14 @@ void lv2_file::wait_read(ppu_thread& ppu, u64 end)
  	}
  }
  
@@ -9361,7 +9370,7 @@ index bda5127e0..ef4738b87 100644
  u64 lv2_file::op_read(const fs::file& file, vm::ptr<void> buf, u64 size, u64 opt_pos)
  {
  	if (u64 region = buf.addr() >> 28, region_end = (buf.addr() + size) >> 28;
-@@ -764,13 +773,14 @@ u64 lv2_file::op_read(const fs::file& file, vm::ptr<void> buf, u64 size, u64 opt
+@@ -764,13 +775,14 @@ u64 lv2_file::op_read(const fs::file& file, vm::ptr<void> buf, u64 size, u64 opt
  	}
  
  	// Copy data from intermediate buffer (avoid passing vm pointer to a native API)
@@ -9378,7 +9387,7 @@ index bda5127e0..ef4738b87 100644
  		const u64 nread = (opt_pos == umax ? file.read(local_buf.data(), block) : file.read_at(opt_pos + result, local_buf.data(), block));
  
  		std::memcpy(static_cast<uchar*>(buf.get_ptr()) + result, local_buf.data(), nread);
-@@ -796,13 +806,14 @@ u64 lv2_file::op_write(const fs::file& file, vm::cptr<void> buf, u64 size)
+@@ -796,13 +808,14 @@ u64 lv2_file::op_write(const fs::file& file, vm::cptr<void> buf, u64 size)
  	}
  
  	// Copy data to intermediate buffer (avoid passing vm pointer to a native API)
@@ -9395,7 +9404,7 @@ index bda5127e0..ef4738b87 100644
  		std::memcpy(local_buf.data(), static_cast<const uchar*>(buf.get_ptr()) + result, block);
  		const u64 nwrite = file.write(+local_buf.data(), block);
  		result += nwrite;
-@@ -1497,6 +1508,49 @@ error_code sys_fs_open(ppu_thread& ppu, vm::cptr<char> path, s32 flags, vm::ptr<
+@@ -1497,6 +1510,64 @@ error_code sys_fs_open(ppu_thread& ppu, vm::cptr<char> path, s32 flags, vm::ptr<
  	return {CELL_EMFILE, path};
  }
  
@@ -9403,6 +9412,8 @@ index bda5127e0..ef4738b87 100644
 +// (.rif) + act.dat before it starts the game with sys_process_spawns_a_self2. RPCS3 needs no activation
 +// (the game is decrypted at boot with its .rap key), so VSH sees the license type as Free (3) in the read
 +// buffer and skips the license check.
++// v03.23: VSH also checks the NPD header hash (NPD+0x60) with klic_ps3_free and stops with 80029530
++// (SCE_NP_DRM_ERROR_FORMAT) if it does not match, so the hash is rebuilt after the license change.
 +static void vsh_patch_eboot_drm_type(const lv2_file& file, vm::ptr<void> buf, u64 size)
 +{
 +	if (!Emu.IsVsh() || file.type != lv2_file_type::regular || size < 16)
@@ -9430,14 +9441,27 @@ index bda5127e0..ef4738b87 100644
 +		// 1 = Network, 2 = Local (both need PSN activation); 3 = Free (no license check)
 +		const u32 license = (u32(data[i + 8]) << 24) | (u32(data[i + 9]) << 16) | (u32(data[i + 10]) << 8) | data[i + 11];
 +
-+		if (license != 1 && license != 2)
++		if ((license != 1 && license != 2) || i + 0x70 > size)
 +		{
 +			continue;
 +		}
 +
 +		data[i + 10] = 0;
 +		data[i + 11] = 3;
-+		sys_fs.notice("sys_fs: VSH XMB: %s treated as Free DRM (no .rif/act.dat check)", name.data());
++
++		// AES-CMAC of NPD[0..0x60] with key (klic_ps3_free XOR npd_header_hash_xor_key)
++		u8 hash_key[0x10];
++
++		for (u32 k = 0; k < 0x10; k++)
++		{
++			hash_key[k] = NP_KLIC_FREE[k] ^ NP_OMAC_KEY_2[k];
++		}
++
++		aes_context aes{};
++		aes_setkey_enc(&aes, hash_key, 128);
++		aes_cmac(&aes, 0x60, data + i, data + i + 0x60);
++
++		sys_fs.notice("sys_fs: VSH XMB: %s treated as Free DRM (no .rif/act.dat check, NPD hash rebuilt)", name.data());
 +		break;
 +	}
 +}
@@ -9445,7 +9469,7 @@ index bda5127e0..ef4738b87 100644
  error_code sys_fs_read(ppu_thread& ppu, u32 fd, vm::ptr<void> buf, u64 nbytes, vm::ptr<u64> nread)
  {
  	lv2_obj::sleep(ppu);
-@@ -1560,6 +1614,7 @@ error_code sys_fs_read(ppu_thread& ppu, u32 fd, vm::ptr<void> buf, u64 nbytes, v
+@@ -1560,6 +1631,7 @@ error_code sys_fs_read(ppu_thread& ppu, u32 fd, vm::ptr<void> buf, u64 nbytes, v
  	const u64 read_bytes = file->op_read(buf, nbytes);
  	const bool failure = !read_bytes && file->file.pos() < file->file.size();
  
@@ -9453,7 +9477,7 @@ index bda5127e0..ef4738b87 100644
  	file->reads_total += read_bytes;
  
  	const u64 read_end = file->schedule_read(read_bytes, read_start, read_offset);
-@@ -1833,6 +1888,27 @@ error_code sys_fs_opendir(ppu_thread& ppu, vm::cptr<char> path, vm::ptr<u32> fd)
+@@ -1833,6 +1905,27 @@ error_code sys_fs_opendir(ppu_thread& ppu, vm::cptr<char> path, vm::ptr<u32> fd)
  			// Preprocess entries
  			data.back().name = vfs::unescape(data.back().name);
  
@@ -9481,7 +9505,7 @@ index bda5127e0..ef4738b87 100644
  			if (!data.back().is_directory && data.back().name == "."sv)
  			{
  				// Files hidden from emulation
-@@ -2571,6 +2647,11 @@ error_code sys_fs_fcntl(ppu_thread& ppu, u32 fd, u32 op, vm::ptr<void> _arg, u32
+@@ -2571,6 +2664,11 @@ error_code sys_fs_fcntl(ppu_thread& ppu, u32 fd, u32 op, vm::ptr<void> _arg, u32
  			? file->op_read(arg->buf, arg->size, op_pos)
  			: file->op_write(arg->buf, arg->size);
  

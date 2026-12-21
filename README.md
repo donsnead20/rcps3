@@ -239,7 +239,10 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   `BCUS98148_USER1` as Corrupted Data; the old XMB metadata database is backed up once to
   `/data/rpcs3/mms_db_backup_v0322` and built again on the first v03.22 XMB start. PSN games need no
   `.rif`/`act.dat` activation for the XMB start: VSH sees the game's EBOOT license type as Free DRM in
-  its read buffer only, so the file on disk is not changed. Not yet tried on the console.
+  its read buffer only, so the file on disk is not changed. The v03.22 console test showed the clean Game
+  column, but the game start stopped with `80029530` (NPDRM format error): VSH also checks the NPD header
+  hash, which the license change broke. v03.23 rebuilds that hash in the read buffer too, with the same
+  key (`klic_ps3_free`). Not yet tried on the console.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

@@ -3074,3 +3074,39 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `patches/rpcs3-ps4.patch` regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.22.pkg` with
     `--keep-old` and the read-back md5 was the same. Not tried on the console yet (the v03.21 session log
     ends at 0:17:09; the console was idle).
+- **v03.23** (built, packaged and uploaded 2026-12-21, not yet tried on the console): rebuild the NPD
+  header hash after the Free DRM license change, to fix error 80029530.
+  - What was seen on the console with v03.22: the Game column was clean (log lines `sys_fs_opendir:
+    hiding TEST12345 from VSH` and `hiding BCUS98148_USER1 from VSH`), and each Cross press on
+    LittleBigPlanet read `NPUA80472/USRDIR/EBOOT.BIN` (32 bytes + 416 bytes at offset 0x400) and logged
+    `VSH XMB: .../EBOOT.BIN treated as Free DRM (no .rif/act.dat check)` three times (session time
+    1:02.5, 1:05.9, 1:09.2). After that VSH did not stat the `.rif`, did not call
+    `sys_npdrm_check_ekc`/`sys_npdrm_regist_ekc`, and did not call `sys_process_spawns_a_self2` for the
+    game; the XMB showed `An error occurred during the start operation. (80029530)`
+    (`SCE_NP_DRM_ERROR_FORMAT`).
+  - Cause: VSH checks the NPD header hash at NPD+0x60: AES-CMAC of NPD[0..0x60] with key
+    (`klic_ps3_free` XOR `npd_header_hash_xor_key`), using `klic_ps3_free` as the hardcoded devklic. The
+    console EBOOT's stored hash matches that key with license type 2 (tested with OpenSSL CMAC on the
+    real header: `12781ee4efd3f0081d594aac9bed4047`), and its CID-FN hash at NPD+0x50 matches
+    `CMAC(NP_OMAC_KEY_3, content_id + "EBOOT.BIN")`. v03.22 changed the license byte to 3 without
+    rebuilding the hash, so VSH rejected the header with the format error before it called LV2.
+  - Fix (`Emu/Cell/lv2/sys_fs.cpp`, `vsh_patch_eboot_drm_type`): after changing the license to 3,
+    compute `aes_cmac` of the patched NPD[0..0x60] with key `NP_KLIC_FREE ^ NP_OMAC_KEY_2` and write it
+    to NPD+0x60..0x6f (for license 3: `ec7ca247abbbd8413c0d8796c1ad320f`). Added the bounds check
+    `i + 0x70 <= size` so the license and hash writes stay inside the read buffer. The notice now reads
+    `sys_fs: VSH XMB: <path> treated as Free DRM (no .rif/act.dat check, NPD hash rebuilt)`. Both the
+    `sys_fs_read` and `sys_fs_fcntl(0x8000000a)` read paths call this one function. The EBOOT on disk is
+    still unchanged.
+  - One audit was run on the diff and package: it confirmed the hash key/value with the real EBOOT,
+    the unchanged CID-FN hash and the bounds guard, and that the built binary and remote package match.
+    Its notes were style only (could use `cmac_hash_forge`) or unknown until a console test (whether VSH
+    then calls `sys_process_spawns_a_self2` with the stack layout the v03.22 handler expects); no code
+    change came from the audit.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0, `scripts/check-eboot.sh` exit 0 (`segments OK`,
+    `data sections inside the file image`). Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the
+    profile-guided shipping build), executable 128,295,592 bytes
+    (`/home/bear5/rpcs3-build/oelf/v03.23.elf`), package `rpcs3-v03.23.pkg` 119,537,664 bytes, md5
+    `f84c5d8f07894c77fe43bdc9d5a5309e`; `patches/rpcs3-ps4.patch` regenerated.
+    `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.23.pkg` with `--keep-old` and the read-back md5
+    was the same. Not tried on the console yet: the next log should show `NPD hash rebuilt`, then either
+    `sys_npdrm_regist_ekc` / `sys_process_spawns_a_self2: XMB game launch` or another check that fails.
