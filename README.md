@@ -225,6 +225,14 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   keep the optimized code generator. Cache names are unchanged (`v8-kup27` optimized, `v8-kup07` fast),
   so the optimized parts already in the cache load as before and fast objects of v03.15-v03.17 load
   again for such modules. Create an empty `/data/rpcs3/no-ppu-fast-first.txt` to turn it off.
+- **Faster vsh loads and calmer wait loops (v03.21):** the `vsh.self` boot compile and modules with far
+  jumps now also use fast-first (fast code now, optimized code compiled in the background by two low
+  priority workers while XMB runs; the background queue is dropped when a title starts). Many wait loops
+  (VM locks, thread suspend, RSX pause/offloader/present, Vulkan fence/event/query waits, overlays) now
+  spin briefly, yield, and after about 1 ms sleep 50 us instead of burning a core (from the
+  `progress_backoff` idea in `RoberixStudios/rpcs3-port-for-ps4`). Cache names are unchanged. Create
+  `/data/rpcs3/no-ppu-fast-first-boot.txt` to turn off fast-first for the boot compile and
+  `/data/rpcs3/no-ps4-backoff.txt` to turn off the wait backoff.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

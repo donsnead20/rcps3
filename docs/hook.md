@@ -2968,3 +2968,45 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
     `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.20.pkg` with `--keep-old` to the console and the
     read-back md5 was the same. Not measured on the console yet.
+- **v03.21** (built, packaged and uploaded 2026-12-21, not yet measured on the console): faster vsh code
+  loads, more of them covered by fast-first, and wait loops that stop taking a core from the thread they
+  wait for (ideas from `RoberixStudios/rpcs3-port-for-ps4`).
+  - Wait backoff (`ps4/ps4_backoff.h`, from the `progress_backoff` idea of that port): a wait loop that
+    still spins now uses `ps4::progress_backoff::pause()` instead of `utils::pause()` or
+    `std::this_thread::yield()`: 200 tries spin as before, then the thread yields its time slice, and
+    after about 1 ms of waiting (TSC clock) it sleeps 50 us (`ps4_spin_sleep`: the high-resolution timer
+    when it was measured precise, else `sleep_for`). Used in `Emu/Memory/vm.cpp` (range lock, main range
+    lock, passive lock, writer lock acquire/drain/PPU wait, reservation locks, `try_access`),
+    `Emu/CPU/CPUThread.cpp` (`suspend_all` wait), `Emu/RSX/RSXThread.cpp` (`pause`, `wait_pause`),
+    `Emu/RSX/RSXOffload.cpp` (ring full wait), `Emu/RSX/Host/RSXDMAWriter.cpp` (`drain_label_queue`),
+    `Emu/RSX/VK/vkutils/sync.cpp` (`fence::wait_flush`, `wait_for_fence` status loop, `wait_for_event`),
+    `Emu/RSX/VK/VKGSRender.cpp` (deadlock clear wait), `Emu/RSX/VK/VKQueryPool.cpp` (query result wait),
+    `Emu/RSX/VK/VKPresent.cpp` (`ps4_wait_present`), `Emu/Cell/lv2/sys_rsx.cpp` (`set_rsx_dmactl`),
+    `Emu/RSX/Overlays/overlay_manager.cpp` (input thread join),
+    `Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp` (create/close waits). Loops that already sleep
+    (`RSXFIFO.cpp`, `sys_timer.cpp`) are unchanged. An empty `no-ps4-backoff.txt` in the config folder
+    turns the backoff off (loops spin as in v03.20).
+  - PPU fast-first extended (`Emu/Cell/PPUThread.cpp`): now also for the `vsh.self` boot compile (`cpu ==
+    nullptr`; off file `no-ppu-fast-first-boot.txt`) and for modules with far jumps (the
+    `shared_map->empty()` limit is gone). On a fresh vsh cache the 64 boot parts (217 s of optimized
+    compile on the console in v03.18) compile fast first, and the normal parts are compiled in the
+    background. The background queue has two workers (`PPU BG.1`, `PPU BG.2`, priority 767) instead of
+    one, and works only while vsh runs: when a title starts or the emulation ends, the queued parts are
+    dropped (trace `ppu bg: not in vsh, N part(s) dropped` or `ppu bg: emulation ended, N part(s)
+    dropped`) and the next vsh load of the module queues them again. Cache names are unchanged
+    (`v8-kup27` normal vsh, `v8-kup07` fast vsh); the console's 200 vsh parts stay valid and the boot
+    compile hits the cache as before.
+  - Cache: no new names, no SPU change. Installing v03.21 compiles nothing on a console that has the
+    v8-kup27 parts.
+  - Not measured on the console yet: expected gains are the removed busy-wait core use in the wait loops
+    (the thread they wait for gets the core), the shorter first-ever vsh boot compile (64 fast parts
+    instead of optimized: about 3.6 times less CPU time per part from the v03.20 host test), and the
+    faster fill of the vsh cache (2 background workers). Risks to watch in the logs: `ppu bg:` lines
+    during vsh, memory use while the background workers compile (heap lines), and any stall where a wait
+    loop now sleeps 50 us-1 ms.
+  - Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping build), executable
+    128,295,360 bytes (`/home/bear5/rpcs3-build/oelf/v03.21.elf`), package `rpcs3-v03.21.pkg`
+    119,537,664 bytes, md5 `8953b5782169a8404035f21af0985aa3`; `scripts/build-rpcs3.sh` and
+    `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
+    `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.21.pkg` with `--keep-old` to the console and the
+    read-back md5 was the same. Not measured on the console yet.

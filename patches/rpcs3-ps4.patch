@@ -2066,10 +2066,18 @@ index 018e9d11b..8a105ad17 100644
  endif()
  find_package(Threads REQUIRED)
 diff --git a/rpcs3/Emu/CPU/CPUThread.cpp b/rpcs3/Emu/CPU/CPUThread.cpp
-index 1cf1a8e78..734db2c91 100644
+index 1cf1a8e78..7eec2a2b6 100644
 --- a/rpcs3/Emu/CPU/CPUThread.cpp
 +++ b/rpcs3/Emu/CPU/CPUThread.cpp
-@@ -655,6 +655,15 @@ void cpu_thread::operator()()
+@@ -15,6 +15,7 @@
+ #include "Emu/perf_meter.hpp"
+ 
+ #include "util/asm.hpp"
++#include "ps4/ps4_backoff.h"
+ #include <thread>
+ #include <unordered_map>
+ #include <map>
+@@ -655,6 +656,15 @@ void cpu_thread::operator()()
  
  	g_tls_this_thread = this;
  
@@ -2085,6 +2093,24 @@ index 1cf1a8e78..734db2c91 100644
  	if (g_cfg.core.thread_scheduler != thread_scheduler_mode::os)
  	{
  		thread_ctrl::set_thread_affinity_mask(thread_ctrl::get_affinity_mask(get_class()));
+@@ -1444,6 +1454,8 @@ bool cpu_thread::suspend_work::push(cpu_thread* _this) noexcept
+ 			return true;
+ 		});
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (copy)
+ 		{
+ 			// Check only CPUs which haven't acknowledged their waiting state yet
+@@ -1462,7 +1474,7 @@ bool cpu_thread::suspend_work::push(cpu_thread* _this) noexcept
+ 				break;
+ 			}
+ 
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 
+ 		// Second increment: all threads paused
 diff --git a/rpcs3/Emu/Cell/Modules/cellAudio.cpp b/rpcs3/Emu/Cell/Modules/cellAudio.cpp
 index 2d857debd..683f2601f 100644
 --- a/rpcs3/Emu/Cell/Modules/cellAudio.cpp
@@ -2792,7 +2818,7 @@ index eeda8bda2..bee218c33 100644
  	{
  		lock.unlock();
 diff --git a/rpcs3/Emu/Cell/PPUThread.cpp b/rpcs3/Emu/Cell/PPUThread.cpp
-index 6794294f5..e8c4b56da 100644
+index 6794294f5..4afe86762 100644
 --- a/rpcs3/Emu/Cell/PPUThread.cpp
 +++ b/rpcs3/Emu/Cell/PPUThread.cpp
 @@ -1,4 +1,7 @@
@@ -2895,7 +2921,7 @@ index 6794294f5..e8c4b56da 100644
  
  	if (Emu.IsStopped())
  	{
-@@ -4887,9 +4937,253 @@ extern void ppu_initialize()
+@@ -4887,9 +4937,268 @@ extern void ppu_initialize()
  	}
  }
  
@@ -2976,12 +3002,20 @@ index 6794294f5..e8c4b56da 100644
 +	return s_on;
 +}
 +
-+// v03.20: "fast-first" for modules vsh loads while it runs (not the vsh boot compile, not titles): the normal
-+// optimized object when it is in the cache, else the fast object now (load or fast compile) and the normal
-+// object compiled in the background for the next load. no-ppu-fast-first.txt switches it off.
++// v03.20: "fast-first" for modules vsh loads (not titles): the normal optimized object when it is in the
++// cache, else the fast object now (load or fast compile) and the normal object compiled in the background
++// for the next load. no-ppu-fast-first.txt switches it off.
 +static bool ps4_ppu_fast_first()
 +{
 +	static const bool s_on = ps4_ppu_switch("no-ppu-fast-first.txt");
++	return s_on;
++}
++
++// v03.21: the same for the vsh boot compile (64 parts, 217 s on the console in v03.18); the normal parts are
++// compiled in the background while XMB runs. no-ppu-fast-first-boot.txt switches the boot part off.
++static bool ps4_ppu_fast_first_boot()
++{
++	static const bool s_on = ps4_ppu_switch("no-ppu-fast-first-boot.txt");
 +	return s_on;
 +}
 +
@@ -3036,8 +3070,9 @@ index 6794294f5..e8c4b56da 100644
 +	std::string obj_name;
 +};
 +
-+// One low priority worker (767, below the emulation's threads like the PPU compile workers) compiles the queued
-+// parts into the normal cache. It only writes cache objects; the running code is not touched.
++// Two low priority workers (767, below the emulation's threads like the PPU compile workers) compile the
++// queued parts into the normal cache. They only write cache objects; the running code is not touched.
++// Work is done only while vsh runs: the queue is dropped when a title starts or the emulation ends.
 +static void ps4_bg_ppu_enqueue(std::vector<ps4_bg_ppu_job>&& jobs)
 +{
 +	struct state_t
@@ -3065,74 +3100,80 @@ index 6794294f5..e8c4b56da 100644
 +	{
 +		state->started = true;
 +
-+		std::thread([]
++		for (int worker = 0; worker < 2; worker++)
 +		{
-+			// Name in the perf lines and hang.log, like the foreground compile workers
-+			ps4_watch_thread("PPU BG");
-+			thread_ctrl::scoped_priority low_prio(-1);
-+
-+			while (true)
++			std::thread([worker]
 +			{
-+				ps4_bg_ppu_job job;
++				// Name in the perf lines and hang.log, like the foreground compile workers
++				ps4_watch_thread(worker ? "PPU BG.2" : "PPU BG.1");
++				thread_ctrl::scoped_priority low_prio(-1);
 +
++				while (true)
 +				{
-+					std::unique_lock lock(state->mutex);
-+					state->cv.wait(lock, [] { return !state->queue.empty(); });
++					ps4_bg_ppu_job job;
 +
-+					if (Emu.IsStopped())
 +					{
-+						// Work of an emulation that has ended
-+						for (const auto& dropped : state->queue)
++						std::unique_lock lock(state->mutex);
++						state->cv.wait(lock, [] { return !state->queue.empty(); });
++
++						if (Emu.IsStopped() || !Emu.IsVsh())
 +						{
-+							state->queued.erase(dropped.obj_name);
++							// Work of an emulation that has ended, or vsh work while a title runs (the module's
++							// next vsh load puts it in the queue again)
++							ps4_trace("ppu bg: %s, %zu part(s) dropped", Emu.IsStopped() ? "emulation ended" : "not in vsh", state->queue.size());
++
++							for (const auto& dropped : state->queue)
++							{
++								state->queued.erase(dropped.obj_name);
++							}
++
++							state->queue.clear();
++							continue;
 +						}
 +
-+						state->queue.clear();
-+						continue;
++						job = std::move(state->queue.front());
++						state->queue.pop_front();
 +					}
 +
-+					job = std::move(state->queue.front());
-+					state->queue.pop_front();
-+				}
++					bool stopped = false;
++					bool written = false;
 +
-+				bool stopped = false;
-+				bool written = false;
-+
-+				{
-+					// Same cap as the foreground compile workers: not more LLVM compiles at once than threads
-+					std::lock_guard core_lock(g_fxo->get<jit_core_allocator>().sem);
-+					stopped = Emu.IsStopped();
-+
-+					if (!stopped && !jit_compiler::check(job.cache_path + job.obj_name))
 +					{
-+						// The watchdog thread must not see this as a hang
-+						g_watchdog_hold_ctr++;
++						// Same cap as the foreground compile workers: not more LLVM compiles at once than threads
++						std::lock_guard core_lock(g_fxo->get<jit_core_allocator>().sem);
++						stopped = Emu.IsStopped() || !Emu.IsVsh();
 +
++						if (!stopped && !jit_compiler::check(job.cache_path + job.obj_name))
 +						{
-+							jit_compiler jit({}, g_cfg.core.llvm_cpu.to_string(), jit_compiler::flag_auxiliary);
-+							ppu_initialize2(jit, *job.part, job.cache_path, job.obj_name);
++							// The watchdog thread must not see this as a hang
++							g_watchdog_hold_ctr++;
++
++							{
++								jit_compiler jit({}, g_cfg.core.llvm_cpu.to_string(), jit_compiler::flag_auxiliary);
++								ppu_initialize2(jit, *job.part, job.cache_path, job.obj_name);
++							}
++
++							g_watchdog_hold_ctr--;
 +						}
 +
-+						g_watchdog_hold_ctr--;
++						written = !stopped && fs::is_file(job.cache_path + job.obj_name);
 +					}
 +
-+					written = !stopped && fs::is_file(job.cache_path + job.obj_name);
-+				}
++					{
++						std::lock_guard lock(state->mutex);
++						state->queued.erase(job.obj_name);
++					}
 +
-+				{
-+					std::lock_guard lock(state->mutex);
-+					state->queued.erase(job.obj_name);
++					if (!stopped)
++					{
++						ps4_trace("ppu bg: %s: %s", job.obj_name.c_str(), written ? "in the cache" : "not written");
++					}
 +				}
-+
-+				if (!stopped)
-+				{
-+					ps4_trace("ppu bg: %s: %s", job.obj_name.c_str(), written ? "in the cache" : "not written");
-+				}
-+			}
-+		}).detach();
++			}).detach();
++		}
 +	}
 +
-+	state->cv.notify_one();
++	state->cv.notify_all();
 +}
 +#endif
 +
@@ -3149,7 +3190,7 @@ index 6794294f5..e8c4b56da 100644
  
  	struct log_guard
  	{
-@@ -5029,7 +5323,7 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5029,7 +5338,7 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  	const u32 reloc = info.is_relocatable ? ::at32(info.segs, 0).addr : 0;
  
  	// Info sent to threads
@@ -3158,7 +3199,7 @@ index 6794294f5..e8c4b56da 100644
  
  	// Info to load to main JIT instance (true - compiled)
  	std::vector<std::pair<std::string, bool>> link_workload;
-@@ -5042,6 +5336,87 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5042,6 +5351,87 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  
  	const cpu_thread* cpu = cpu_thread::get_current();
  
@@ -3246,7 +3287,7 @@ index 6794294f5..e8c4b56da 100644
  	for (auto& func : info.get_funcs())
  	{
  		if (func.size == 0)
-@@ -5393,6 +5768,7 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5393,6 +5783,7 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  
  		// Compute module hash to generate (hopefully) unique object name
  		std::string obj_name;
@@ -3254,7 +3295,7 @@ index 6794294f5..e8c4b56da 100644
  		{
  			sha1_context ctx;
  			u8 output[20];
-@@ -5586,8 +5962,8 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5586,8 +5977,8 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  			if (g_cfg.core.set_daz_and_ftz)
  				settings += ppu_settings::daz_and_ftz;
  
@@ -3265,7 +3306,7 @@ index 6794294f5..e8c4b56da 100644
  		}
  
  		if (cpu ? cpu->state.all_of(cpu_flag::exit) : Emu.IsStopped())
-@@ -5597,36 +5973,74 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5597,36 +5988,76 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  
  		module_counter++;
  
@@ -3277,6 +3318,7 @@ index 6794294f5..e8c4b56da 100644
 +				// v03.20: fast-first for a module loaded during emulation (vsh): the normal optimized object when it is
 +				// already in the cache, else the fast object now (about 3.6 times less CPU time to load or compile) and
 +				// the normal object is compiled in the background for the next load
++				// v03.21: also for modules with far jumps and for the vsh boot compile (cpu is null there)
 +				bool part_fast = ps4_ppu_fast_codegen();
 +				bool cache_hit = false;
  
@@ -3288,7 +3330,8 @@ index 6794294f5..e8c4b56da 100644
 -				ppu_log.success("LLVM: Module exists: %s", obj_name);
 -				link_workload.pop_back();
 -			}
-+				if (!check_only && !part_fast && Emu.IsVsh() && ps4_ppu_fast_first() && is_being_used_in_emulation && cpu && shared_map->empty())
++				if (!check_only && !part_fast && Emu.IsVsh() && ps4_ppu_fast_first() && is_being_used_in_emulation &&
++					(cpu || ps4_ppu_fast_first_boot()))
 +				{
 +					const std::string opt_name = ps4_ppu_cache_tag(false) + "-" + obj_suffix;
 +					obj_name = opt_name;
@@ -3324,12 +3367,16 @@ index 6794294f5..e8c4b56da 100644
 +				constexpr bool part_fast = false;
 +				constexpr bool cache_hit = false;
 +		#endif
-+
+ 
+-		// Remember, used in ppu_initialize(void)
+-		compiled_new = true;
 +				if (!check_only)
 +				{
 +					link_workload.emplace_back(obj_name, false);
 +				}
-+
+ 
+-		// Adjust information (is_compiled)
+-		link_workload.back().second = true;
 +				// Check object file
 +				if (cache_hit || jit_compiler::check(cache_path + obj_name))
 +				{
@@ -3339,8 +3386,8 @@ index 6794294f5..e8c4b56da 100644
 +						link_workload.pop_back();
 +					}
  
--		// Remember, used in ppu_initialize(void)
--		compiled_new = true;
+-		// Fill workload list for compilation
+-		workload.emplace_back(std::move(obj_name), std::move(part));
 +					continue;
 +				}
 +
@@ -3351,20 +3398,16 @@ index 6794294f5..e8c4b56da 100644
 +
 +				// Remember, used in ppu_initialize(void)
 +				compiled_new = true;
- 
--		// Adjust information (is_compiled)
--		link_workload.back().second = true;
++
 +				// Adjust information (is_compiled)
 +				link_workload.back().second = true;
- 
--		// Fill workload list for compilation
--		workload.emplace_back(std::move(obj_name), std::move(part));
++
 +				// Fill workload list for compilation
 +				workload.emplace_back(std::move(obj_name), std::move(part), part_fast);
  	}
  
  	if (check_only)
-@@ -5634,6 +6048,12 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5634,6 +6065,12 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		return false;
  	}
  
@@ -3377,7 +3420,7 @@ index 6794294f5..e8c4b56da 100644
  	if (g_progr_ftotal_bits && file_size)
  	{
  		g_progr_fknown_bits += file_size;
-@@ -5662,14 +6082,14 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5662,14 +6099,14 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		{
  			const std::add_pointer_t<atomic_t<u64>> work_cv;
  			const std::add_pointer_t<atomic_t<u64>> work_done;
@@ -3394,7 +3437,7 @@ index 6794294f5..e8c4b56da 100644
  				, const cpu_thread* cpu, const ppu_module<lv2_obj>& main_module, const std::string& cache_path, decltype(jit_core_allocator::sem)& sem) noexcept
  
  				: work_cv(_work_cv)
-@@ -5716,13 +6136,20 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5716,13 +6153,20 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  					}
  
  					// Keep allocating workload
@@ -3418,7 +3461,7 @@ index 6794294f5..e8c4b56da 100644
  						ppu_initialize2(jit2, part, cache_path, obj_name);
  					}
  
-@@ -5816,6 +6243,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5816,6 +6260,19 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		usz mod_index = umax;
  
  		ppu_log.notice("Loading %u modules", link_workload.size());
@@ -3438,7 +3481,7 @@ index 6794294f5..e8c4b56da 100644
  
  		for (const auto& [obj_name, is_compiled] : link_workload)
  		{
-@@ -5826,6 +6266,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5826,6 +6283,9 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  				break;
  			}
  
@@ -3448,7 +3491,7 @@ index 6794294f5..e8c4b56da 100644
  			if (!failed_to_load && !jits[mod_index / c_modules_per_jit]->add(cache_path + obj_name))
  			{
  				ppu_log.error("LLVM: Failed to load module %s", obj_name);
-@@ -5855,6 +6298,22 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
+@@ -5855,6 +6315,22 @@ bool ppu_initialize(const ppu_module<lv2_obj>& info, bool check_only, u64 file_s
  		return compiled_new;
  	}
  
@@ -3471,7 +3514,7 @@ index 6794294f5..e8c4b56da 100644
  	// Jit can be null if the loop doesn't ever enter.
  #ifdef __APPLE__
  	pthread_jit_write_protect_np(false);
-@@ -6050,14 +6509,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6050,14 +6526,27 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  		pb.registerLoopAnalyses(lam);
  		pb.crossRegisterProxies(lam, fam, cgam, mam);
  
@@ -3499,7 +3542,7 @@ index 6794294f5..e8c4b56da 100644
  
  		// Translate functions
  		// Start with the lowest bound of the module, function list is sorted
-@@ -6084,6 +6556,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6084,6 +6573,14 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  				// Translate
  				if ([[maybe_unused]] const auto func = translator.Translate(mod_func))
  				{
@@ -3514,7 +3557,7 @@ index 6794294f5..e8c4b56da 100644
  #ifdef ARCH_X64 // TODO
  					// Run optimization passes
  					fpm.run(*func, fam);
-@@ -6097,6 +6577,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
+@@ -6097,6 +6594,26 @@ static void ppu_initialize2(jit_compiler& jit, const ppu_module<lv2_obj>& module
  			}
  		}
  
@@ -9431,10 +9474,36 @@ index 614b1f3fe..98f58a41e 100644
  
  		if (Emu.GetCat() == "DG" || Emu.GetCat() == "GD")
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
-index 3598e9194..6ddf4dd55 100644
+index 3598e9194..b3f82d72b 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
-@@ -472,6 +472,27 @@ error_code sys_rsx_context_allocate(cpu_thread& cpu, vm::ptr<u32> context_id, vm
+@@ -13,6 +13,7 @@
+ #include "Emu/RSX/Overlays/overlay_manager.h"
+ #include "Emu/RSX/RSXThread.h"
+ #include "util/asm.hpp"
++#include "ps4/ps4_backoff.h"
+ #include "sys_event.h"
+ #include "sys_vm.h"
+ 
+@@ -111,6 +112,8 @@ static void set_rsx_dmactl(rsx::thread* render, u64 get_put)
+ 		rsx::eng_lock rlock(render);
+ 		render->fifo_ctrl->abort();
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		// Unconditional set
+ 		while (!render->new_get_put.compare_and_swap_test(u64{umax}, get_put))
+ 		{
+@@ -125,7 +128,7 @@ static void set_rsx_dmactl(rsx::thread* render, u64 get_put)
+ 				}
+ 			}
+ 
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 
+ 		// Schedule FIFO interrupt to deal with this immediately
+@@ -472,6 +475,27 @@ error_code sys_rsx_context_allocate(cpu_thread& cpu, vm::ptr<u32> context_id, vm
  	sys_event_queue_create(cpu, vm::get_addr(&driverInfo.handler_queue), attr, 0, 0x20);
  	sys_event_port_connect_local(cpu, render->rsx_event_port, driverInfo.handler_queue);
  
@@ -10714,10 +10783,18 @@ index 86779c085..0f02a696a 100644
  	cfg_player player6{ this, "Player 6 Input", pad_handler::null };
  	cfg_player player7{ this, "Player 7 Input", pad_handler::null };
 diff --git a/rpcs3/Emu/Memory/vm.cpp b/rpcs3/Emu/Memory/vm.cpp
-index 92d3b45d8..9a69b432b 100644
+index 92d3b45d8..901105b53 100644
 --- a/rpcs3/Emu/Memory/vm.cpp
 +++ b/rpcs3/Emu/Memory/vm.cpp
-@@ -24,6 +24,12 @@ LOG_CHANNEL(vm_log, "VM");
+@@ -16,6 +16,7 @@
+ #include "util/asm.hpp"
+ #include "util/simd.hpp"
+ #include "util/serialization.hpp"
++#include "ps4/ps4_backoff.h"
+ 
+ #include <thread>
+ 
+@@ -24,6 +25,12 @@ LOG_CHANNEL(vm_log, "VM");
  void ppu_remove_hle_instructions(u32 addr, u32 size);
  extern bool is_memory_compatible_for_copy_from_executable_optimization(u32 addr, u32 size);
  
@@ -10730,7 +10807,7 @@ index 92d3b45d8..9a69b432b 100644
  namespace vm
  {
  	static u8* memory_reserve_4GiB(void* _addr, u64 size = 0x100000000, bool is_memory_mapping = false)
-@@ -40,7 +46,13 @@ namespace vm
+@@ -40,7 +47,13 @@ namespace vm
  	}
  
  	// Emulated virtual memory
@@ -10744,7 +10821,7 @@ index 92d3b45d8..9a69b432b 100644
  
  	// Unprotected virtual memory mirror
  	u8* const g_sudo_addr = g_base_addr + 0x1'0000'0000;
-@@ -49,7 +61,12 @@ namespace vm
+@@ -49,7 +62,12 @@ namespace vm
  	u8* const g_exec_addr = memory_reserve_4GiB(g_sudo_addr, 0x300000000);
  
  	// Hooks for memory R/W interception (default: zero offset to some function with only ret instructions)
@@ -10757,7 +10834,61 @@ index 92d3b45d8..9a69b432b 100644
  
  	// Stats for debugging
  	u8* const g_stat_addr = memory_reserve_4GiB(g_hook_addr);
-@@ -450,6 +467,30 @@ namespace vm
+@@ -177,6 +195,8 @@ namespace vm
+ 			range_lock->store(to_store);
+ 		}
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		for (u64 i = 0;; i++)
+ 		{
+ 			const u64 is_share = g_shmem[begin >> 16].load();
+@@ -253,7 +273,7 @@ namespace vm
+ 				perf0.restart();
+ 			}
+ 
+-			busy_wait(200);
++			ps4_backoff.pause();
+ 
+ 			if (i >= 2 && !_cpu)
+ 			{
+@@ -342,6 +362,8 @@ namespace vm
+ 
+ 		u64 to_clear = get_range_lock_bits(false).load();
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (to_clear)
+ 		{
+ 			to_clear = for_all_range_locks(to_clear, [&](u32 addr2, u32 size2)
+@@ -359,7 +381,7 @@ namespace vm
+ 				break;
+ 			}
+ 
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 
+ 		return range_lock;
+@@ -388,6 +410,8 @@ namespace vm
+ 
+ 		if (!ok || cpu.state & cpu_flag::memory)
+ 		{
++			ps4::progress_backoff ps4_backoff;
++
+ 			for (u64 i = 0;; i++)
+ 			{
+ 				if (cpu.is_paused())
+@@ -404,7 +428,7 @@ namespace vm
+ 				if (i < 100)
+ 					busy_wait(200);
+ 				else
+-					std::this_thread::yield();
++					ps4_backoff.pause();
+ 
+ 				if (cpu_flag::wait - cpu.state)
+ 				{
+@@ -450,6 +474,30 @@ namespace vm
  	writer_lock::writer_lock(u32 const addr, atomic_t<u64, 128>* range_lock, u32 const size, u64 const flags) noexcept
  		: range_lock(range_lock)
  	{
@@ -10788,7 +10919,108 @@ index 92d3b45d8..9a69b432b 100644
  		if (cpu_thread* cpu = cpu_thread::get_current(); cpu && cpu->get_class() == thread_class::ppu)
  		{
  			// cpu_flag::wait must be added by the caller
-@@ -2306,7 +2347,9 @@ namespace vm
+@@ -466,6 +514,8 @@ namespace vm
+ 			}
+ 		}
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		for (u64 i = 0;; i++)
+ 		{
+ 			auto& bits = get_range_lock_bits(true);
+@@ -505,7 +555,7 @@ namespace vm
+ 			}
+ 			else
+ 			{
+-				std::this_thread::yield();
++				ps4_backoff.pause();
+ 			}
+ 		}
+ 
+@@ -537,6 +587,8 @@ namespace vm
+ 
+ 			u64 point = addr1 / 128;
+ 
++			ps4::progress_backoff ps4_drain_backoff;
++
+ 			while (true)
+ 			{
+ 				to_clear = for_all_range_locks(to_clear & ~get_range_lock_bits(true), [&](u64 addr2, u32 size2)
+@@ -576,16 +628,18 @@ namespace vm
+ 					break;
+ 				}
+ 
+-				utils::pause();
++				ps4_drain_backoff.pause();
+ 			}
+ 
++			ps4::progress_backoff ps4_wait_backoff;
++
+ 			for (auto lock = g_locks.cbegin(), end = lock + g_cfg.core.ppu_threads; lock != end; lock++)
+ 			{
+ 				if (auto ptr = +*lock)
+ 				{
+ 					while (!(ptr->state & cpu_flag::wait))
+ 					{
+-						utils::pause();
++						ps4_wait_backoff.pause();
+ 					}
+ 				}
+ 			}
+@@ -626,6 +680,8 @@ namespace vm
+ 
+ 	u64 reservation_lock_internal(u32 addr, atomic_t<u64>& res)
+ 	{
++		ps4::progress_backoff ps4_backoff;
++
+ 		for (u64 i = 0;; i++)
+ 		{
+ 			if (u64 rtime = res; !(rtime & 127) && reservation_try_lock(res, rtime)) [[likely]]
+@@ -649,13 +705,15 @@ namespace vm
+ 					return -1;
+ 				}
+ 
+-				std::this_thread::yield();
++				ps4_backoff.pause();
+ 			}
+ 		}
+ 	}
+ 
+ 	void reservation_shared_lock_internal(atomic_t<u64>& res)
+ 	{
++		ps4::progress_backoff ps4_backoff;
++
+ 		for (u64 i = 0;; i++)
+ 		{
+ 			auto [_oldd, _ok] = res.fetch_op([&](u64& r)
+@@ -684,7 +742,7 @@ namespace vm
+ 			}
+ 			else
+ 			{
+-				std::this_thread::yield();
++				ps4_backoff.pause();
+ 			}
+ 		}
+ 	}
+@@ -2237,6 +2295,8 @@ namespace vm
+ 
+ 		auto mem_lock = &*std::prev(std::end(vm::g_range_lock_set));
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (true)
+ 		{
+ 			range_lock->store(begin | (u64{size} << 32));
+@@ -2296,7 +2356,7 @@ namespace vm
+ 			// Wait a bit before accessing global lock
+ 			range_lock->release(0);
+ 
+-			busy_wait(200);
++			ps4_backoff.pause();
+ 		}
+ 
+ 		const bool result = try_access_internal(begin, ptr, size, is_write);
+@@ -2306,7 +2366,9 @@ namespace vm
  
  	inline namespace ps3_
  	{
@@ -10798,7 +11030,7 @@ index 92d3b45d8..9a69b432b 100644
  
  		void init()
  		{
-@@ -2345,7 +2388,9 @@ namespace vm
+@@ -2345,7 +2407,9 @@ namespace vm
  #ifdef _WIN32
  			utils::memory_release(g_hook_addr, 0x800000000);
  #endif
@@ -10808,7 +11040,7 @@ index 92d3b45d8..9a69b432b 100644
  		}
  	}
  
-@@ -2372,7 +2417,7 @@ namespace vm
+@@ -2372,7 +2436,7 @@ namespace vm
  #ifdef _WIN32
  		s_hook.unmap(g_hook_addr);
  		ensure(utils::memory_reserve(0x800000000, g_hook_addr));
@@ -11289,6 +11521,31 @@ index 9610a7d39..608ca0466 100644
  				g_fxo->get<rsx::dma_manager>().copy(persistent, vm::_ptr<char>(block->real_offset_address) + vertex_base, data_size);
  				persistent += data_size;
  			}
+diff --git a/rpcs3/Emu/RSX/Host/RSXDMAWriter.cpp b/rpcs3/Emu/RSX/Host/RSXDMAWriter.cpp
+index d86b03712..417cf17ce 100644
+--- a/rpcs3/Emu/RSX/Host/RSXDMAWriter.cpp
++++ b/rpcs3/Emu/RSX/Host/RSXDMAWriter.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "Utilities//Thread.h"
+ #include <util/asm.hpp>
++#include "ps4/ps4_backoff.h"
+ 
+ namespace rsx
+ {
+@@ -54,9 +55,11 @@ namespace rsx
+ 		}
+ 
+ 		// FIXME: This is a busy wait, consider yield to improve responsiveness on weak devices.
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (!m_host_context_ptr->in_flight_commands_completed())
+ 		{
+-			utils::pause();
++			ps4_backoff.pause();
+ 
+ 			if (thread_ctrl::state() == thread_state::aborting)
+ 			{
 diff --git a/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp b/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp
 index ab811eb2b..387ad7f5d 100644
 --- a/rpcs3/Emu/RSX/NV47/HW/nv308a.cpp
@@ -11961,6 +12218,44 @@ index 683e6dbec..efd650ecb 100644
  
  			apply_layout();
  		}
+diff --git a/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp b/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp
+index 1af1d5cf2..0e705744c 100644
+--- a/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp
++++ b/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp
+@@ -5,6 +5,7 @@
+ #include "Emu/Cell/Modules/cellMsgDialog.h"
+ 
+ #include "util/asm.hpp"
++#include "ps4/ps4_backoff.h"
+ 
+ namespace rsx
+ {
+@@ -35,9 +36,11 @@ namespace rsx
+ 			});
+ 		}
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (ref_cnt.load() && !Emu.IsStopped())
+ 		{
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 	}
+ 
+@@ -111,9 +114,11 @@ namespace rsx
+ 
+ 	void shader_loading_dialog::close()
+ 	{
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (ref_cnt.load() && !Emu.IsStopped())
+ 		{
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 	}
+ }
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_fonts.h b/rpcs3/Emu/RSX/Overlays/overlay_fonts.h
 index 8bdd3df5c..a60f4d885 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_fonts.h
@@ -11986,6 +12281,31 @@ index 8bdd3df5c..a60f4d885 100644
  				if (m_instance == nullptr)
  					m_instance = new fontmgr;
  
+diff --git a/rpcs3/Emu/RSX/Overlays/overlay_manager.cpp b/rpcs3/Emu/RSX/Overlays/overlay_manager.cpp
+index 89c5227b2..74c7eeee0 100644
+--- a/rpcs3/Emu/RSX/Overlays/overlay_manager.cpp
++++ b/rpcs3/Emu/RSX/Overlays/overlay_manager.cpp
+@@ -1,6 +1,7 @@
+ #include "stdafx.h"
+ #include "overlay_manager.h"
+ #include <util/asm.hpp>
++#include "ps4/ps4_backoff.h"
+ 
+ namespace rsx
+ {
+@@ -35,9 +36,11 @@ namespace rsx
+ 
+ 				// Wait for join
+ 				*m_input_thread = thread_state::aborting;
++				ps4::progress_backoff ps4_backoff;
++
+ 				while (*m_input_thread <= thread_state::aborting)
+ 				{
+-					utils::pause();
++					ps4_backoff.pause();
+ 				}
+ 			}
+ 		}
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp b/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
 index 4467bb21d..2e0683f2e 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
@@ -14932,28 +15252,28 @@ index 007b71d99..f449bfeeb 100644
  	}
  }
 diff --git a/rpcs3/Emu/RSX/RSXOffload.cpp b/rpcs3/Emu/RSX/RSXOffload.cpp
-index 9c711e552..7620ca364 100644
+index 9c711e552..35c42608a 100644
 --- a/rpcs3/Emu/RSX/RSXOffload.cpp
 +++ b/rpcs3/Emu/RSX/RSXOffload.cpp
-@@ -9,8 +9,17 @@
+@@ -9,7 +9,17 @@
  #include "Utilities/lockless.h"
  
  #include <thread>
 +#include <memory>
 +#include <new>
  #include "util/asm.hpp"
- 
++#include "ps4/ps4_backoff.h"
++
 +#ifdef __ORBIS__
 +#include "ps4/ps4_rsx_wait.h"
 +extern std::atomic<u32> g_ps4_rsx_off2; // ps4/ps4_main.cpp: bit 2 = vertex-offload-small off (v02.61)
 +u64 ps4_class_affinity(u32 thread_class_id); // ps4/ps4_main.cpp: affinity-<title ID>.txt
 +extern std::atomic<u32> g_ps4_rsx_off; // ps4/ps4_main.cpp: bit 8 = offload-poll off (v02.28 behaviour)
 +#endif
-+
+ 
  namespace rsx
  {
- 	struct dma_manager::offload_thread
-@@ -20,8 +29,160 @@ namespace rsx
+@@ -20,8 +30,162 @@ namespace rsx
  		atomic_t<u64> m_processed_count = 0;
  		transport_packet* m_current_job = nullptr;
  
@@ -15046,6 +15366,8 @@ index 9c711e552..7620ca364 100644
 +
 +			const u32 head = m_ring_head.raw();
 +
++			ps4::progress_backoff ps4_backoff;
++
 +			while (head - m_ring_tail.load() >= c_ring_slots) [[unlikely]]
 +			{
 +				if (m_processed_count.load() == umax)
@@ -15057,7 +15379,7 @@ index 9c711e552..7620ca364 100644
 +
 +				// Full: the offloader is that many jobs behind
 +				m_ring_head.notify_one();
-+				std::this_thread::yield();
++				ps4_backoff.pause();
 +			}
 +
 +			new (m_ring[head % c_ring_slots].bytes) transport_packet(std::forward<Args>(args)...);
@@ -15114,7 +15436,7 @@ index 9c711e552..7620ca364 100644
  		void operator ()()
  		{
  			if (!g_cfg.video.multithreaded_rsx)
-@@ -33,6 +194,14 @@ namespace rsx
+@@ -33,6 +197,14 @@ namespace rsx
  			current_thread_ = thread_ctrl::get_current();
  			ensure(current_thread_);
  
@@ -15129,7 +15451,7 @@ index 9c711e552..7620ca364 100644
  			if (g_cfg.core.thread_scheduler != thread_scheduler_mode::os)
  			{
  				thread_ctrl::set_thread_affinity_mask(thread_ctrl::get_affinity_mask(thread_class::rsx));
-@@ -43,43 +212,99 @@ namespace rsx
+@@ -43,43 +215,99 @@ namespace rsx
  				for (auto&& job : m_work_queue.pop_all())
  				{
  					m_current_job = &job;
@@ -15255,7 +15577,7 @@ index 9c711e552..7620ca364 100644
  				}
  			}
  
-@@ -106,13 +331,20 @@ namespace rsx
+@@ -106,13 +334,20 @@ namespace rsx
  		else
  		{
  			m_thread->m_enqueued_count++;
@@ -15277,7 +15599,7 @@ index 9c711e552..7620ca364 100644
  		{
  			const u32 vm_addr = vm::try_get_addr(src).first;
  			rsx::reservation_lock<true, 1> rsx_lock(vm_addr, length, g_cfg.video.strict_rendering_mode && vm_addr);
-@@ -121,7 +353,7 @@ namespace rsx
+@@ -121,7 +356,7 @@ namespace rsx
  		else
  		{
  			m_thread->m_enqueued_count++;
@@ -15286,7 +15608,7 @@ index 9c711e552..7620ca364 100644
  		}
  	}
  
-@@ -136,7 +368,7 @@ namespace rsx
+@@ -136,7 +371,7 @@ namespace rsx
  		else
  		{
  			m_thread->m_enqueued_count++;
@@ -15295,7 +15617,7 @@ index 9c711e552..7620ca364 100644
  		}
  	}
  
-@@ -146,7 +378,7 @@ namespace rsx
+@@ -146,7 +381,7 @@ namespace rsx
  		ensure(g_cfg.video.multithreaded_rsx);
  
  		m_thread->m_enqueued_count++;
@@ -15304,7 +15626,7 @@ index 9c711e552..7620ca364 100644
  	}
  
  	// Synchronization
-@@ -178,6 +410,9 @@ namespace rsx
+@@ -178,6 +413,9 @@ namespace rsx
  				return false;
  			}
  
@@ -15330,16 +15652,17 @@ index 6e1e5d747..8c928d141 100644
  		// Fault recovery
  		utils::address_range32 get_fault_range(bool writing) const;
 diff --git a/rpcs3/Emu/RSX/RSXThread.cpp b/rpcs3/Emu/RSX/RSXThread.cpp
-index cae668571..e0a800bab 100644
+index cae668571..6b8a9ac2f 100644
 --- a/rpcs3/Emu/RSX/RSXThread.cpp
 +++ b/rpcs3/Emu/RSX/RSXThread.cpp
-@@ -52,6 +52,193 @@ extern atomic_t<u32> g_lv2_preempts_taken;
+@@ -52,6 +52,194 @@ extern atomic_t<u32> g_lv2_preempts_taken;
  
  LOG_CHANNEL(perf_log, "PERF");
  
 +#ifdef __ORBIS__
 +#include "ps4/ps4_rsx_wait.h" // v02.59: g_ps4_rsx_pthread
 +#include "ps4/ps4_repeat.h" // v02.62
++#include "ps4/ps4_backoff.h" // v03.21
 +void ps4_rsx_frame_stats(const rsx::frame_statistics_t& stats, bool timed); // ps4/ps4_main.cpp
 +extern "C" void ps4_alloc_watch_thread(void); // port/ps4_runtime.cpp (v02.51): hook "allocs"
 +extern std::atomic<u32> g_ps4_frames_skipped; // ps4/ps4_main.cpp: frames frame skip left undrawn ("rsx:" line)
@@ -15527,7 +15850,7 @@ index cae668571..e0a800bab 100644
  template <>
  bool serialize<rsx::rsx_state>(utils::serial& ar, rsx::rsx_state& o)
  {
-@@ -812,7 +999,12 @@ namespace rsx
+@@ -812,7 +1000,12 @@ namespace rsx
  				ar(u32{0});
  			}
  
@@ -15540,7 +15863,7 @@ index cae668571..e0a800bab 100644
  		}
  		else
  		{
-@@ -1074,6 +1266,20 @@ namespace rsx
+@@ -1074,6 +1267,20 @@ namespace rsx
  
  	void thread::on_task()
  	{
@@ -15561,7 +15884,7 @@ index cae668571..e0a800bab 100644
  		g_tls_log_prefix = []
  		{
  			const auto rsx = get_current_renderer();
-@@ -1254,8 +1460,23 @@ namespace rsx
+@@ -1254,8 +1461,23 @@ namespace rsx
  		} join_vblank_obj{};
  
  		// Raise priority above other threads
@@ -15585,7 +15908,7 @@ index cae668571..e0a800bab 100644
  		if (g_cfg.core.thread_scheduler != thread_scheduler_mode::os)
  		{
  			thread_ctrl::set_thread_affinity_mask(thread_ctrl::get_affinity_mask(thread_class::rsx));
-@@ -1311,6 +1532,11 @@ namespace rsx
+@@ -1311,6 +1533,11 @@ namespace rsx
  
  	void thread::on_exit()
  	{
@@ -15597,7 +15920,7 @@ index cae668571..e0a800bab 100644
  		if (zcull_ctrl)
  		{
  			zcull_ctrl->sync(this);
-@@ -1394,7 +1620,14 @@ namespace rsx
+@@ -1394,7 +1621,14 @@ namespace rsx
  				if (const u64 get_put = new_get_put.exchange(u64{umax});
  					get_put != umax)
  				{
@@ -15612,7 +15935,7 @@ index cae668571..e0a800bab 100644
  					fifo_ctrl->set_get(static_cast<u32>(get_put));
  					fifo_ctrl->abort();
  					fifo_ret_addr = RSX_CALL_STACK_EMPTY;
-@@ -2181,8 +2414,151 @@ namespace rsx
+@@ -2181,8 +2415,151 @@ namespace rsx
  		const auto [program_offset, program_location] = method_registers.shader_program_address();
  		const auto prev_textures_reference_mask = current_fp_metadata.referenced_textures_mask;
  
@@ -15764,7 +16087,7 @@ index cae668571..e0a800bab 100644
  
  		current_fragment_program.data = (static_cast<u8*>(data_ptr) + current_fp_metadata.program_start_offset);
  		current_fragment_program.offset = program_offset + current_fp_metadata.program_start_offset;
-@@ -2191,6 +2567,15 @@ namespace rsx
+@@ -2191,6 +2568,15 @@ namespace rsx
  		current_fragment_program.texture_state.import(current_fp_texture_state, current_fp_metadata.referenced_textures_mask);
  		current_fragment_program.valid = true;
  
@@ -15780,7 +16103,7 @@ index cae668571..e0a800bab 100644
  		if (!m_graphics_state.test(rsx::pipeline_state::fragment_program_state_dirty))
  		{
  			// Verify current texture state is valid
-@@ -2229,17 +2614,119 @@ namespace rsx
+@@ -2229,17 +2615,119 @@ namespace rsx
  
  		const u32 transform_program_start = rsx::method_registers.transform_program_start();
  		current_vertex_program.data.reserve(512 * 4);
@@ -15812,7 +16135,7 @@ index cae668571..e0a800bab 100644
 +			for (u32 w = 0; w < c_memo_ways && !memo; w++)
 +			{
 +				const auto& e = set[w];
- 
++
 +				if (e.entry == transform_program_start && e.count &&
 +					std::memcmp(e.ucode.data(), &xform[e.first * 4], e.count * 16) == 0)
 +				{
@@ -15828,7 +16151,7 @@ index cae668571..e0a800bab 100644
 +			// fields, and s_vp_current always names the entry they hold) - Tekken 6 loads its vertex program
 +			// before nearly every draw
 +			const bool same = memo == s_vp_current;
-+
+ 
 +			if (!same || (g_ps4_rsx_off.load(std::memory_order_relaxed) & 1048576))
 +			{
 +				current_vertex_program.data = memo->data;
@@ -15900,7 +16223,7 @@ index cae668571..e0a800bab 100644
  		if (!m_graphics_state.test(rsx::pipeline_state::vertex_program_state_dirty))
  		{
  			// Verify current texture state is valid
-@@ -2256,8 +2743,46 @@ namespace rsx
+@@ -2256,8 +2744,46 @@ namespace rsx
  		}
  	}
  
@@ -15947,7 +16270,7 @@ index cae668571..e0a800bab 100644
  		m_program_cache_hint.invalidate(m_graphics_state.load());
  
  		if (u32 export_ctrl = get_fragment_program_export_config();
-@@ -2277,6 +2802,22 @@ namespace rsx
+@@ -2277,6 +2803,22 @@ namespace rsx
  
  	void thread::get_current_vertex_program(const std::array<std::unique_ptr<rsx::sampled_image_descriptor_base>, rsx::limits::vertex_textures_count>& sampler_descriptors)
  	{
@@ -15970,7 +16293,7 @@ index cae668571..e0a800bab 100644
  		if (m_graphics_state.test(rsx::pipeline_state::xform_instancing_state_dirty))
  		{
  			current_vertex_program.ctrl &= ~RSX_SHADER_CONTROL_INSTANCED_CONSTANTS;
-@@ -2293,6 +2834,9 @@ namespace rsx
+@@ -2293,6 +2835,9 @@ namespace rsx
  
  		if (!m_graphics_state.test(rsx::pipeline_state::vertex_program_dirty))
  		{
@@ -15980,7 +16303,7 @@ index cae668571..e0a800bab 100644
  			return;
  		}
  
-@@ -2327,6 +2871,9 @@ namespace rsx
+@@ -2327,6 +2872,9 @@ namespace rsx
  		current_vertex_program.texture_state.import(current_vp_texture_state, current_vp_metadata.referenced_textures_mask);
  
  		m_program_cache_hint.invalidate_vertex_program(current_vertex_program);
@@ -15990,7 +16313,7 @@ index cae668571..e0a800bab 100644
  	}
  
  	void thread::get_current_fragment_program(const std::array<std::unique_ptr<rsx::sampled_image_descriptor_base>, rsx::limits::fragment_textures_count>& sampler_descriptors)
-@@ -2619,6 +3166,19 @@ namespace rsx
+@@ -2619,6 +3167,19 @@ namespace rsx
  
  		m_program_cache_hint.invalidate_fragment_program(current_fragment_program);
  
@@ -16010,7 +16333,7 @@ index cae668571..e0a800bab 100644
  		if (zeta_was_cyclic && zeta_was_cyclic != m_graphics_state.test(rsx::zeta_address_is_cyclic))
  		{
  			// Forced "fall-out" barrier. This is a special case for Z buffers because they can be cyclic without writes.
-@@ -2975,6 +3535,12 @@ namespace rsx
+@@ -2975,6 +3536,12 @@ namespace rsx
  
  	void thread::recover_fifo(std::source_location src_loc)
  	{
@@ -16023,7 +16346,7 @@ index cae668571..e0a800bab 100644
  		bool kill_itself = g_cfg.core.rsx_fifo_accuracy == rsx_fifo_mode::as_ps3;
  
  		const u64 current_time = get_system_time();
-@@ -3002,6 +3568,9 @@ namespace rsx
+@@ -3002,6 +3569,9 @@ namespace rsx
  		}
  
  		// Error. Should reset the queue
@@ -16033,7 +16356,34 @@ index cae668571..e0a800bab 100644
  		fifo_ctrl->set_get(restore_point);
  		fifo_ret_addr = saved_fifo_ret;
  		std::this_thread::sleep_for(2ms);
-@@ -3395,6 +3964,20 @@ namespace rsx
+@@ -3332,9 +3902,11 @@ namespace rsx
+ 	{
+ 		external_interrupt_lock++;
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (!external_interrupt_ack && !is_stopped())
+ 		{
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 	}
+ 
+@@ -3355,10 +3927,12 @@ namespace rsx
+ 
+ 			external_interrupt_ack.store(true);
+ 
++			ps4::progress_backoff ps4_backoff;
++
+ 			while (external_interrupt_lock && (cpu_flag::ret - state))
+ 			{
+ 				// TODO: Investigate non busy-spinning method
+-				utils::pause();
++				ps4_backoff.pause();
+ 			}
+ 
+ 			external_interrupt_ack.store(false);
+@@ -3395,6 +3969,20 @@ namespace rsx
  		// MM sync. This is a pre-emptive operation, so we can use a deferred request.
  		rsx::mm_flush_lazy();
  
@@ -16054,7 +16404,7 @@ index cae668571..e0a800bab 100644
  		// Marks the end of a frame scope GPU-side
  		if (g_user_asked_for_frame_capture.exchange(false) && !capture_current_frame)
  		{
-@@ -3470,13 +4053,76 @@ namespace rsx
+@@ -3470,13 +4058,76 @@ namespace rsx
  
  			if (g_cfg.video.frame_skip_enabled)
  			{
@@ -16135,7 +16485,7 @@ index cae668571..e0a800bab 100644
  		}
  		else
  		{
-@@ -3498,9 +4144,23 @@ namespace rsx
+@@ -3498,9 +4149,23 @@ namespace rsx
  			thread_ctrl::wait_for(30'000);
  		}
  
@@ -16878,15 +17228,16 @@ index 0f387462b..ee1bc117e 100644
 +	PS4_DRAW_ONLY(ps4_draw_tail);
  }
 diff --git a/rpcs3/Emu/RSX/VK/VKGSRender.cpp b/rpcs3/Emu/RSX/VK/VKGSRender.cpp
-index 929b70d9c..15778f9e1 100644
+index 929b70d9c..308f72fee 100644
 --- a/rpcs3/Emu/RSX/VK/VKGSRender.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKGSRender.cpp
-@@ -25,6 +25,22 @@
+@@ -25,6 +25,23 @@
  
  #include "util/asm.hpp"
  #include <vulkan/vulkan_core.h>
 +#ifdef __ORBIS__
 +#include "ps4/ps4_submit_cause.h" // v02.94: the trace's "submit causes:" and "flush requests:" lines
++#include "ps4/ps4_backoff.h" // v03.21
 +
 +namespace ps4_fg
 +{
@@ -16904,7 +17255,7 @@ index 929b70d9c..15778f9e1 100644
  
  namespace vk
  {
-@@ -790,8 +806,40 @@ VKGSRender::VKGSRender(utils::serial* ar) noexcept : GSRender(ar)
+@@ -790,8 +807,40 @@ VKGSRender::VKGSRender(utils::serial* ar) noexcept : GSRender(ar)
  		// I'm avoiding an explicit checkbox for this until I figure out why host labels don't fix all problems with passthrough.
  		backend_config.supports_passthrough_dma = false;
  	}
@@ -16945,7 +17296,7 @@ index 929b70d9c..15778f9e1 100644
  VKGSRender::~VKGSRender()
  {
  	// Force-release ZCULL-ctrl since it is a pointer to self.
-@@ -866,6 +914,9 @@ VKGSRender::~VKGSRender()
+@@ -866,6 +915,9 @@ VKGSRender::~VKGSRender()
  	m_frame_context_storage.clear();
  
  	// Textures
@@ -16955,7 +17306,7 @@ index 929b70d9c..15778f9e1 100644
  	m_rtts.destroy();
  	m_texture_cache.destroy();
  
-@@ -875,6 +926,7 @@ VKGSRender::~VKGSRender()
+@@ -875,6 +927,7 @@ VKGSRender::~VKGSRender()
  	// Queries
  	m_occlusion_query_manager.reset();
  	m_cond_render_buffer.reset();
@@ -16963,7 +17314,7 @@ index 929b70d9c..15778f9e1 100644
  
  	// Command buffer
  	m_primary_cb_list.destroy();
-@@ -922,9 +974,35 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
+@@ -922,9 +975,35 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
  
  	if (result.num_flushable > 0)
  	{
@@ -16999,7 +17350,20 @@ index 929b70d9c..15778f9e1 100644
  			ensure(!(m_queue_status & flush_queue_state::deadlock));
  
  			m_offloader_fault_range = g_fxo->get<rsx::dma_manager>().get_fault_range(is_writing);
-@@ -955,6 +1033,9 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
+@@ -935,9 +1014,11 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
+ 			m_eng_interrupt_mask |= rsx::backend_interrupt;
+ 
+ 			// Wait for deadlock to clear
++			ps4::progress_backoff ps4_backoff;
++
+ 			while (m_queue_status & flush_queue_state::deadlock)
+ 			{
+-				utils::pause();
++				ps4_backoff.pause();
+ 			}
+ 
+ 			g_fxo->get<rsx::dma_manager>().clear_mem_fault_flag();
+@@ -955,6 +1036,9 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
  			std::lock_guard lock(m_flush_queue_mutex);
  
  			m_flush_requests.post(false);
@@ -17009,7 +17373,7 @@ index 929b70d9c..15778f9e1 100644
  			m_eng_interrupt_mask |= rsx::backend_interrupt;
  			has_queue_ref = true;
  		}
-@@ -966,6 +1047,9 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
+@@ -966,6 +1050,9 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
  			}
  
  			// Flush primary cb queue to sync pending changes (e.g image transitions!)
@@ -17019,7 +17383,7 @@ index 929b70d9c..15778f9e1 100644
  			flush_command_queue();
  		}
  
-@@ -988,6 +1072,9 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
+@@ -988,6 +1075,9 @@ bool VKGSRender::on_access_violation(u32 address, bool is_writing)
  			// Release RSX thread if it's still locked
  			m_flush_requests.remove_one();
  		}
@@ -17029,7 +17393,7 @@ index 929b70d9c..15778f9e1 100644
  	}
  
  	return true;
-@@ -1029,6 +1116,12 @@ bool VKGSRender::on_vram_exhausted(rsx::problem_severity severity)
+@@ -1029,6 +1119,12 @@ bool VKGSRender::on_vram_exhausted(rsx::problem_severity severity)
  {
  	ensure(!vk::is_uninterruptible() && rsx::get_current_renderer()->is_current_thread());
  
@@ -17042,7 +17406,7 @@ index 929b70d9c..15778f9e1 100644
  	bool texture_cache_relieved = false;
  	if (severity >= rsx::problem_severity::fatal)
  	{
-@@ -1539,6 +1632,14 @@ void VKGSRender::clear_surface(u32 mask)
+@@ -1539,6 +1635,14 @@ void VKGSRender::clear_surface(u32 mask)
  
  void VKGSRender::flush_command_queue(bool hard_sync, bool do_not_switch)
  {
@@ -17057,7 +17421,7 @@ index 929b70d9c..15778f9e1 100644
  	close_and_submit_command_buffer();
  
  	if (hard_sync)
-@@ -1623,6 +1724,9 @@ bool VKGSRender::release_GCM_label(u32 type, u32 address, u32 args)
+@@ -1623,6 +1727,9 @@ bool VKGSRender::release_GCM_label(u32 type, u32 address, u32 args)
  	if (host_ctx->has_unflushed_texture_loads())
  	{
  		vkCmdUpdateBuffer(*m_current_command_buffer, mapping.second->value, mapping.first, 4, &write_data);
@@ -17067,7 +17431,7 @@ index 929b70d9c..15778f9e1 100644
  		flush_command_queue();
  	}
  	else
-@@ -1698,6 +1802,9 @@ void VKGSRender::sync_hint(rsx::FIFO::interrupt_hint hint, rsx::reports::sync_hi
+@@ -1698,6 +1805,9 @@ void VKGSRender::sync_hint(rsx::FIFO::interrupt_hint hint, rsx::reports::sync_hi
  		{
  			// Schedule a sync on the next loop iteration
  			m_flush_requests.post(false);
@@ -17077,7 +17441,7 @@ index 929b70d9c..15778f9e1 100644
  			m_flush_requests.remove_one();
  		}
  
-@@ -1718,6 +1825,9 @@ void VKGSRender::sync_hint(rsx::FIFO::interrupt_hint hint, rsx::reports::sync_hi
+@@ -1718,6 +1828,9 @@ void VKGSRender::sync_hint(rsx::FIFO::interrupt_hint hint, rsx::reports::sync_hi
  
  		// Unavoidable hard sync coming up, flush immediately
  		// This heavyweight hint should be used with caution
@@ -17087,7 +17451,7 @@ index 929b70d9c..15778f9e1 100644
  		std::lock_guard lock(m_flush_queue_mutex);
  		flush_command_queue();
  
-@@ -1754,6 +1864,9 @@ void VKGSRender::do_local_task(rsx::FIFO::state state)
+@@ -1754,6 +1867,9 @@ void VKGSRender::do_local_task(rsx::FIFO::state state)
  		{
  			// TODO: Determine if a hard sync is necessary
  			// Pipeline barriers later may do a better job synchronizing than wholly stalling the pipeline
@@ -17097,7 +17461,7 @@ index 929b70d9c..15778f9e1 100644
  			flush_command_queue();
  
  			m_flush_requests.clear_pending_flag();
-@@ -1891,7 +2004,9 @@ bool VKGSRender::load_program()
+@@ -1891,7 +2007,9 @@ bool VKGSRender::load_program()
  	{
  		vk::enter_uninterruptible();
  
@@ -17107,7 +17471,7 @@ index 929b70d9c..15778f9e1 100644
  		{
  			m_frame_stats.program_cache_lookups_total += 2;
  			if (m_program_cache_hint.has_fragment_program())
-@@ -2069,6 +2184,8 @@ void VKGSRender::load_program_env()
+@@ -2069,6 +2187,8 @@ void VKGSRender::load_program_env()
  		}
  	}
  
@@ -17116,7 +17480,7 @@ index 929b70d9c..15778f9e1 100644
  	if (update_fragment_constants && !m_shader_interpreter.is_interpreter(m_program))
  	{
  		// Fragment constants
-@@ -2087,6 +2204,8 @@ void VKGSRender::load_program_env()
+@@ -2087,6 +2207,8 @@ void VKGSRender::load_program_env()
  		}
  	}
  
@@ -17125,7 +17489,7 @@ index 929b70d9c..15778f9e1 100644
  	if (update_fragment_env)
  	{
  		m_fragment_env_dynamic_offset = m_fragment_env_ring_info.static_alloc<32>();
-@@ -2162,6 +2281,8 @@ void VKGSRender::load_program_env()
+@@ -2162,6 +2284,8 @@ void VKGSRender::load_program_env()
  		}
  	}
  
@@ -17134,7 +17498,7 @@ index 929b70d9c..15778f9e1 100644
  	m_program->bind_uniform(m_vertex_env_buffer_info, vk::glsl::binding_set_index_vertex, m_vs_binding_table->context_buffer_location);
  	m_program->bind_uniform(m_vertex_layout_stream_info, vk::glsl::binding_set_index_vertex, m_vs_binding_table->vertex_buffers_location + 2);
  	m_program->bind_uniform(m_fragment_env_buffer_info, vk::glsl::binding_set_index_fragment, m_fs_binding_table->context_buffer_location);
-@@ -2185,9 +2306,17 @@ void VKGSRender::load_program_env()
+@@ -2185,9 +2309,17 @@ void VKGSRender::load_program_env()
  
  	if (vk::emulate_conditional_rendering())
  	{
@@ -17155,7 +17519,7 @@ index 929b70d9c..15778f9e1 100644
  	}
  
  	if (current_vertex_program.ctrl & RSX_SHADER_CONTROL_INSTANCED_CONSTANTS)
-@@ -2292,6 +2421,10 @@ void VKGSRender::update_vertex_env(u32 id, const vk::vertex_upload_info& vertex_
+@@ -2292,6 +2424,10 @@ void VKGSRender::update_vertex_env(u32 id, const vk::vertex_upload_info& vertex_
  	dst->vertex_index_offset = vertex_info.vertex_index_offset;
  	dst->draw_id = id;
  
@@ -17166,7 +17530,7 @@ index 929b70d9c..15778f9e1 100644
  	dst->xform_constants_offset = vs_constant_id_offset;
  	dst->vs_context_offset = vertex_context_offset;
  
-@@ -2382,16 +2515,34 @@ void VKGSRender::init_buffers(rsx::framebuffer_creation_context context, bool)
+@@ -2382,16 +2518,34 @@ void VKGSRender::init_buffers(rsx::framebuffer_creation_context context, bool)
  	prepare_rtts(context);
  }
  
@@ -17201,7 +17565,7 @@ index 929b70d9c..15778f9e1 100644
  	const VkBool32 force_flush = !sync_success;
  
  	if (vk::test_status_interrupt(vk::heap_dirty))
-@@ -2601,6 +2752,9 @@ void VKGSRender::prepare_rtts(rsx::framebuffer_creation_context context)
+@@ -2601,6 +2755,9 @@ void VKGSRender::prepare_rtts(rsx::framebuffer_creation_context context)
  	// Before messing with memory properties, flush command queue if there are dma transfers queued up
  	if (m_current_command_buffer->flags & vk::command_buffer::cb_has_dma_transfer)
  	{
@@ -17211,7 +17575,7 @@ index 929b70d9c..15778f9e1 100644
  		flush_command_queue();
  	}
  
-@@ -2725,6 +2879,28 @@ void VKGSRender::renderctl(u32 request_code, void* args)
+@@ -2725,6 +2882,28 @@ void VKGSRender::renderctl(u32 request_code, void* args)
  		free(packet);
  		break;
  	}
@@ -17240,7 +17604,7 @@ index 929b70d9c..15778f9e1 100644
  	default:
  		rsx::thread::renderctl(request_code, args);
  	}
-@@ -2744,6 +2920,9 @@ bool VKGSRender::scaled_image_from_memory(const rsx::blit_src_info& src, const r
+@@ -2744,6 +2923,9 @@ bool VKGSRender::scaled_image_from_memory(const rsx::blit_src_info& src, const r
  		{
  			// A dma transfer has been queued onto this cb
  			// This likely means that we're done with the tranfers to the target (writes_likely_completed=1)
@@ -17250,7 +17614,7 @@ index 929b70d9c..15778f9e1 100644
  			flush_command_queue();
  		}
  		return true;
-@@ -2817,6 +2996,9 @@ void VKGSRender::get_occlusion_query_result(rsx::reports::occlusion_query_info*
+@@ -2817,6 +2999,9 @@ void VKGSRender::get_occlusion_query_result(rsx::reports::occlusion_query_info*
  	{
  		if (data.is_current(m_current_command_buffer))
  		{
@@ -17260,7 +17624,7 @@ index 929b70d9c..15778f9e1 100644
  			std::lock_guard lock(m_flush_queue_mutex);
  			flush_command_queue();
  
-@@ -2874,10 +3056,47 @@ void VKGSRender::emergency_query_cleanup(vk::command_buffer* commands)
+@@ -2874,10 +3059,47 @@ void VKGSRender::emergency_query_cleanup(vk::command_buffer* commands)
  	}
  }
  
@@ -17308,7 +17672,7 @@ index 929b70d9c..15778f9e1 100644
  	// Flag check whether to calculate all entries or only one
  	bool partial_eval;
  
-@@ -2904,26 +3123,7 @@ void VKGSRender::begin_conditional_rendering(const std::vector<rsx::reports::occ
+@@ -2904,26 +3126,7 @@ void VKGSRender::begin_conditional_rendering(const std::vector<rsx::reports::occ
  	// Time to aggregate
  	if (!m_cond_render_buffer)
  	{
@@ -17680,10 +18044,10 @@ index c9bed759b..d3c2d1be4 100644
  
  namespace rpcs3
 diff --git a/rpcs3/Emu/RSX/VK/VKPresent.cpp b/rpcs3/Emu/RSX/VK/VKPresent.cpp
-index c1db90ad0..ae976ec25 100644
+index c1db90ad0..eda9b258a 100644
 --- a/rpcs3/Emu/RSX/VK/VKPresent.cpp
 +++ b/rpcs3/Emu/RSX/VK/VKPresent.cpp
-@@ -11,6 +11,11 @@
+@@ -11,6 +11,12 @@
  #include "upscalers/nearest_pass.hpp"
  #include "util/asm.hpp"
  #include "util/video_provider.h"
@@ -17691,11 +18055,12 @@ index c1db90ad0..ae976ec25 100644
 +#include "VKCommandStream.h"
 +#include "Emu/RSX/RSXOffload.h"
 +#include "ps4/ps4_submit_cause.h" // v02.94
++#include "ps4/ps4_backoff.h" // v03.21
 +#endif
  
  extern atomic_t<bool> g_user_asked_for_screenshot;
  extern atomic_t<recording_mode> g_recording_mode;
-@@ -146,16 +151,91 @@ bool VKGSRender::reinitialize_swapchain()
+@@ -146,16 +152,93 @@ bool VKGSRender::reinitialize_swapchain()
  	return true;
  }
  
@@ -17732,6 +18097,8 @@ index c1db90ad0..ae976ec25 100644
 +	}
 +
 +	const u64 start = get_system_time();
++	ps4::progress_backoff ps4_backoff;
++
 +	while (m_ps4_presents_done.load() < ticket)
 +	{
 +		if (get_system_time() - start > 2'000'000)
@@ -17741,7 +18108,7 @@ index c1db90ad0..ae976ec25 100644
 +			break;
 +		}
 +
-+		std::this_thread::yield();
++		ps4_backoff.pause();
 +	}
 +}
 +#endif
@@ -17787,7 +18154,7 @@ index c1db90ad0..ae976ec25 100644
  		{
  		case VK_SUCCESS:
  			break;
-@@ -221,6 +301,14 @@ void VKGSRender::queue_swap_request()
+@@ -221,6 +304,14 @@ void VKGSRender::queue_swap_request()
  		m_swapchain->end_frame(*m_current_command_buffer, m_current_frame->present_image);
  		close_and_submit_command_buffer();
  	}
@@ -17802,7 +18169,7 @@ index c1db90ad0..ae976ec25 100644
  	else
  	{
  		close_and_submit_command_buffer(nullptr,
-@@ -245,6 +333,11 @@ void VKGSRender::frame_context_cleanup(vk::frame_context_t *ctx)
+@@ -245,6 +336,11 @@ void VKGSRender::frame_context_cleanup(vk::frame_context_t *ctx)
  {
  	ensure(ctx->swap_command_buffer);
  
@@ -17814,7 +18181,7 @@ index c1db90ad0..ae976ec25 100644
  	// Perform hard swap here
  	if (ctx->swap_command_buffer->wait(FRAME_PRESENT_TIMEOUT) != VK_SUCCESS)
  	{
-@@ -422,8 +515,32 @@ vk::viewable_image* VKGSRender::get_present_source(/* inout */ vk::present_surfa
+@@ -422,8 +518,32 @@ vk::viewable_image* VKGSRender::get_present_source(/* inout */ vk::present_surfa
  	return image_to_flip;
  }
  
@@ -17847,7 +18214,7 @@ index c1db90ad0..ae976ec25 100644
  	// Check swapchain condition/status
  	if (!m_swapchain->supports_automatic_wm_reports())
  	{
-@@ -592,7 +709,11 @@ void VKGSRender::flip(const rsx::display_flip_info_t& info)
+@@ -592,7 +712,11 @@ void VKGSRender::flip(const rsx::display_flip_info_t& info)
  	ensure(m_current_frame->swap_command_buffer == nullptr);
  
  	u64 timeout = m_swapchain->get_swap_image_count() <= 2? 0ull: 100000000ull;
@@ -17859,7 +18226,7 @@ index c1db90ad0..ae976ec25 100644
  	{
  		switch (status)
  		{
-@@ -972,6 +1093,15 @@ void VKGSRender::flip(const rsx::display_flip_info_t& info)
+@@ -972,6 +1096,15 @@ void VKGSRender::flip(const rsx::display_flip_info_t& info)
  		vk::change_image_layout(*m_current_command_buffer, target_image, target_layout, present_layout, subresource_range);
  	}
  
@@ -17875,6 +18242,31 @@ index c1db90ad0..ae976ec25 100644
  	queue_swap_request();
  
  	m_frame_stats.flip_time = m_profiler.duration();
+diff --git a/rpcs3/Emu/RSX/VK/VKQueryPool.cpp b/rpcs3/Emu/RSX/VK/VKQueryPool.cpp
+index d8dea6db2..5da207256 100644
+--- a/rpcs3/Emu/RSX/VK/VKQueryPool.cpp
++++ b/rpcs3/Emu/RSX/VK/VKQueryPool.cpp
+@@ -5,6 +5,7 @@
+ #include "VKRenderPass.h"
+ #include "VKResourceManager.h"
+ #include "util/asm.hpp"
++#include "ps4/ps4_backoff.h"
+ #include "VKGSRender.h"
+ 
+ namespace vk
+@@ -174,9 +175,11 @@ namespace vk
+ 		{
+ 			poke_query(query_info, index, result_flags);
+ 
++			ps4::progress_backoff ps4_backoff;
++
+ 			while (!query_info.ready)
+ 			{
+-				utils::pause();
++				ps4_backoff.pause();
+ 				poke_query(query_info, index, result_flags);
+ 			}
+ 		}
 diff --git a/rpcs3/Emu/RSX/VK/VKTextureCache.cpp b/rpcs3/Emu/RSX/VK/VKTextureCache.cpp
 index 0ecf55dd9..e9f096a9a 100644
 --- a/rpcs3/Emu/RSX/VK/VKTextureCache.cpp
@@ -18057,21 +18449,35 @@ index 000000000..802f9da0d
 +#endif
 +}
 diff --git a/rpcs3/Emu/RSX/VK/vkutils/sync.cpp b/rpcs3/Emu/RSX/VK/vkutils/sync.cpp
-index 4041f4fa0..1caacd0ee 100644
+index 4041f4fa0..a1a49d63e 100644
 --- a/rpcs3/Emu/RSX/VK/vkutils/sync.cpp
 +++ b/rpcs3/Emu/RSX/VK/vkutils/sync.cpp
-@@ -12,6 +12,10 @@
+@@ -12,6 +12,11 @@
  #include "util/asm.hpp"
  #include "util/logs.hpp"
  
 +#ifdef __ORBIS__
 +#include "ps4/ps4_rsx_wait.h"
++#include "ps4/ps4_backoff.h"
 +#endif
 +
  namespace vk
  {
  	namespace globals
-@@ -214,9 +218,16 @@ namespace vk
+@@ -178,9 +183,11 @@ namespace vk
+ 
+ 	void fence::wait_flush()
+ 	{
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (!flushed)
+ 		{
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 	}
+ 
+@@ -214,9 +221,16 @@ namespace vk
  			? sync_backend::events_v2
  			: sync_backend::events_v1;
  
@@ -18088,7 +18494,7 @@ index 4041f4fa0..1caacd0ee 100644
  		{
  			// Events don't work quite right on AMD drivers
  			m_backend = sync_backend::gpu_label;
-@@ -562,6 +573,9 @@ namespace vk
+@@ -562,6 +576,9 @@ namespace vk
  
  	VkResult wait_for_fence(fence* pFence, u64 timeout)
  	{
@@ -18098,6 +18504,40 @@ index 4041f4fa0..1caacd0ee 100644
  		pFence->wait_flush();
  
  		if (timeout)
+@@ -570,12 +587,14 @@ namespace vk
+ 		}
+ 		else
+ 		{
++			ps4::progress_backoff ps4_backoff;
++
+ 			while (auto status = vkGetFenceStatus(*g_render_device, pFence->handle))
+ 			{
+ 				switch (status)
+ 				{
+ 				case VK_NOT_READY:
+-					utils::pause();
++					ps4_backoff.pause();
+ 					continue;
+ 				default:
+ 					die_with_error(status);
+@@ -599,6 +618,8 @@ namespace vk
+ 
+ 		u64 start = 0;
+ 
++		ps4::progress_backoff ps4_backoff;
++
+ 		while (true)
+ 		{
+ 			switch (const auto status = pEvent->status())
+@@ -630,7 +651,7 @@ namespace vk
+ 				}
+ 			}
+ 
+-			utils::pause();
++			ps4_backoff.pause();
+ 		}
+ 	}
+ }
 diff --git a/rpcs3/Emu/RSX/display.h b/rpcs3/Emu/RSX/display.h
 index 191a111e7..fdc5e7135 100644
 --- a/rpcs3/Emu/RSX/display.h
@@ -19558,6 +19998,76 @@ index 000000000..c884e56e3
 +	std::atomic<bool> m_running{false};
 +	std::vector<u8> m_buffer;
 +};
+diff --git a/rpcs3/ps4/ps4_backoff.h b/rpcs3/ps4/ps4_backoff.h
+new file mode 100644
+index 000000000..fb2c47318
+--- /dev/null
++++ b/rpcs3/ps4/ps4_backoff.h
+@@ -0,0 +1,64 @@
++#pragma once
++
++// PS4 (rpcs3, v03.21): waiting without burning a core. From the progress_backoff idea in
++// RoberixStudios/rpcs3-port-for-ps4: a failed try spins as before for a moment (200 x pause), then
++// the thread gives up its time slice, and after about 1 ms of waiting it sleeps 50 us (TSC clock).
++// So a thread that waits for a busy or lower priority thread does not take the core that thread needs.
++// /data/rpcs3/no-ps4-backoff.txt switches it off (all wait loops spin as in v03.20).
++
++#include "util/asm.hpp"
++#include "util/sysinfo.hpp"
++#include "Utilities/File.h"
++
++#ifdef __ORBIS__
++void ps4_spin_sleep(u64 us); // ps4/ps4_main.cpp: high-resolution timer when precise, else sleep_for
++#endif
++
++namespace ps4
++{
++	inline bool progress_backoff_enabled()
++	{
++		static const bool s_on = !fs::is_file(fs::get_config_dir() + "no-ps4-backoff.txt");
++		return s_on;
++	}
++
++	class progress_backoff
++	{
++	public:
++		// Call on every failed try
++		void pause()
++		{
++			if (!m_on || ++m_spins <= 200)
++			{
++				utils::pause();
++				return;
++			}
++
++			const u64 now = utils::get_tsc();
++
++			if (!m_start && now)
++			{
++				m_start = now;
++			}
++
++			const u64 ticks = m_start ? utils::get_tsc_freq() / 1000 : 0; // 1 ms in TSC cycles
++
++			if (ticks && now && now - m_start < ticks)
++			{
++				std::this_thread::yield();
++				return;
++			}
++
++#ifdef __ORBIS__
++			ps4_spin_sleep(50);
++#else
++			std::this_thread::yield();
++#endif
++		}
++
++	private:
++		bool m_on = progress_backoff_enabled();
++		u64 m_spins = 0;
++		u64 m_start = 0;
++	};
++}
 diff --git a/rpcs3/ps4/ps4_dlsym.cpp b/rpcs3/ps4/ps4_dlsym.cpp
 new file mode 100644
 index 000000000..eb3a2e72e
