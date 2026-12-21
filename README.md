@@ -233,6 +233,13 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   `progress_backoff` idea in `RoberixStudios/rpcs3-port-for-ps4`). Cache names are unchanged. Create
   `/data/rpcs3/no-ppu-fast-first-boot.txt` to turn off fast-first for the boot compile and
   `/data/rpcs3/no-ps4-backoff.txt` to turn off the wait backoff.
+- **Start games from the PS3 XMB and a clean Game column (v03.22):** pressing Cross on a game in the XMB
+  starts it in its own process through Big Picture's hand-over (the game keeps its own settings). The XMB
+  no longer lists RPCS3's test folder (`TEST12345`) or Game Data folders such as LittleBigPlanet's
+  `BCUS98148_USER1` as Corrupted Data; the old XMB metadata database is backed up once to
+  `/data/rpcs3/mms_db_backup_v0322` and built again on the first v03.22 XMB start. PSN games need no
+  `.rif`/`act.dat` activation for the XMB start: VSH sees the game's EBOOT license type as Free DRM in
+  its read buffer only, so the file on disk is not changed. Not yet tried on the console.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

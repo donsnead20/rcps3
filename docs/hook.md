@@ -3012,3 +3012,54 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `scripts/check-eboot.sh` passed (exit 0) and `patches/rpcs3-ps4.patch` was regenerated.
     `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.21.pkg` with `--keep-old` to the console and the
     read-back md5 was the same. Not measured on the console yet.
+- **v03.22** (built, packaged and uploaded 2026-12-21, not yet tried on the console): start games from the PS3 XMB
+  and clean up the XMB Game column.
+  - What was wrong: the XMB Game column comes from its metadata database `/dev_hdd0/mms/db`, which held
+    records for RPCS3's empty test folder `dev_hdd0/game/TEST12345` and LittleBigPlanet's Game Data folder
+    `dev_hdd0/game/BCUS98148_USER1` (PARAM.SFO CATEGORY `GD`); VSH shows both as Corrupted Data. A launch
+    attempt from the XMB (log of the v03.21 session, 1:03) read `NPUA80472/USRDIR/EBOOT.BIN`, called
+    `sys_npdrm_check_ekc`, then stat'ed `home/00000001/exdata/UP9000-NPUA80472_00-GLITTLEBIG000001.rif`
+    twice (CELL_ENOENT: the console has only the 16-byte `.rap`, no `.rif` or `act.dat`) and stopped before
+    `sys_process_spawns_a_self2` was called. The same EBOOT read and `.rif` stat also happen during the
+    XMB's game scan at 0:44.
+  - Game list (`Emu/Cell/lv2/sys_fs.cpp`, `sys_fs_opendir`): while VSH runs, `/dev_hdd0/game` listings
+    leave out `TEST12345` and every directory without a valid `PARAM.SFO` or whose CATEGORY is not an HDD
+    game (Game Data `GD`, etc.); each hidden name logs `sys_fs_opendir: hiding <name> from VSH`. The
+    folders stay on disk, so the game still finds its Game Data.
+  - Metadata database (`ps4/ps4_main.cpp`, `ps4_xmb_reset_metadata_db_once`): on the first v03.22 start of
+    `vsh.self` (boot-direct or launch.txt), `/dev_hdd0/mms/db` is moved to
+    `/data/rpcs3/mms_db_backup_v0322`, an empty `mms/db` is made and `/data/rpcs3/xmb_db_v0322.done` is
+    written, once. VSH builds the database again (as in the v03.15 log: `md_schema.scm` +
+    `metadata_db_hdd`, then a scan of `/dev_hdd0/game` ~37 s after boot) with only the visible games.
+  - Launch (`Emu/Cell/lv2/sys_process.cpp/.h`, `sys_process_spawns_a_self2`): the syscall takes `ppu` now.
+    When VSH passes a stack whose executable is `/dev_hdd0/game/<ID>/USRDIR/EBOOT.BIN` (or
+    `/dev_bdvd/PS3_GAME/USRDIR/EBOOT.BIN`), the PS4 build logs
+    `sys_process_spawns_a_self2: XMB game launch: <folder>` and calls
+    `ps4_xmb_boot_game_in_fresh_process(folder)` (host folder from `vfs::get` after removing
+    `/USRDIR/EBOOT.BIN`); the non-PS4 build calls `lv2_exitspawn` with the parsed argv/envp. Other VSH
+    calls stay as before (CELL_OK).
+  - Fresh process (`ps4/ps4_main.cpp`, `ps4_xmb_boot_game_in_fresh_process`): writes the game folder into
+    `/data/rpcs3/launch.txt`, sets the emulation threads to priority 767
+    (`ps4_emulation_out_of_the_way`, restored to 700 if the system call returns), syncs the logs, and calls
+    `sceSystemServiceLoadExec("/app0/eboot.bin", nullptr)`. The next process starts Big Picture and hands
+    over to the game after a few frames (the same hand-over a pick in Big Picture uses), so the game runs
+    in its own process with its own config and game DB settings. Returning to the XMB after the game ends
+    is not added: Big Picture comes back, as after a game started from Big Picture.
+  - PSN license (`Emu/Cell/lv2/sys_fs.cpp`, `vsh_patch_eboot_drm_type`): when VSH reads a
+    `.../USRDIR/EBOOT.BIN` through `sys_fs_read` or `sys_fs_fcntl` read-with-offset (0x8000000a), the read
+    buffer is searched for the NPDRM header (`NPD\0`, version 1); license type 1 (Network) or 2 (Local,
+    LittleBigPlanet's EBOOT) is changed to 3 (Free) in the guest buffer, with the notice
+    `sys_fs: VSH XMB: <path> treated as Free DRM (no .rif/act.dat check)`. VSH then skips the `.rif` and
+    `act.dat` checks and calls `sys_npdrm_regist_ekc` (RPCS3's stub returns CELL_OK, as
+    `sys_npdrm_check_ekc` already does). The EBOOT on disk is not changed: the game's own process still
+    reads license type 2 and decrypts with its `.rap` key as in Big Picture mode. Not verified on the
+    console yet: if VSH still refuses the launch, the next log shows whether it got past the Free DRM
+    notice and whether `sys_process_spawns_a_self2: XMB game launch` appears.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (no warning from the changed files; the unused `ppu`
+    warning of the first v03.22 build is gone), `scripts/check-eboot.sh` exit 0 (`segments OK`, `data
+    sections inside the file image`). Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided
+    shipping build), executable 128,295,528 bytes (`/home/bear5/rpcs3-build/oelf/v03.22.elf`), package
+    `rpcs3-v03.22.pkg` 119,537,664 bytes, md5 `0c51cd846718f64cb09436fa6d897fe8`;
+    `patches/rpcs3-ps4.patch` regenerated. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.22.pkg` with
+    `--keep-old` and the read-back md5 was the same. Not tried on the console yet (the v03.21 session log
+    ends at 0:17:09; the console was idle).
