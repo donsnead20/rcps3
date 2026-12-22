@@ -3174,24 +3174,26 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     /data/rpcs3/dev_hdd0/game/NPUA80472 after 20 frames of Big Picture` (2.018 s) and `emulation running:
     LittleBigPlanet™ (NPUA80472)` (6.523 s). The user reported: it works, but Big Picture runs before
     LittleBigPlanet.
-  - Fix (`ps4/ps4_main.cpp`): `launch.txt` gets `direct` on its second line in
+  - Fix (`ps4/ps4_main.cpp`): `launch.txt` gets `direct` and `xmb` on its second and third lines in
     `ps4_xmb_boot_game_in_fresh_process` (the `sys_process_spawns_a_self2` path that ran) and in
     `ps4_exitspawn_in_fresh_process`'s HDD-game block (the v03.24 exitspawn path, not exercised on the
-    console yet). `take_launch_target` sets `s_boot_direct`, so the restarted app takes the direct branch:
-    the first main-thread call does `Emu.SetForceBoot(true); Emu.BootGame(target, "", false,
-    cfg_mode::custom, "")` and no Big Picture mode starts. This is the path remote `boot-direct` and
+    console yet). `take_launch_target` sets `s_boot_direct` (and `s_xmb_launch`), so the restarted app takes the direct
+    branch: the first main-thread call does `Emu.SetForceBoot(true); Emu.BootGame(target, "", false,
+    cfg_mode::custom, "")` and no Big Picture mode starts. The direct branch logs `booting <path> directly
+    (XMB game launch)` for an XMB start (`(boot-direct)` for remote `boot-direct`). This is the path remote `boot-direct` and
     `boot-direct-<title ID>.txt` use (TTT2, Tekken 6, inFamous, GTA IV, Sonic and DMC4 in the PGO training
     runs, docs/pgo.md); the game is the first thing the new process draws, and the old v01.80-84 first-flip
-    warning stays written next to that branch. `launch.txt` without `direct` (a game picked in Big Picture)
-    still runs Big Picture for 20 frames first. Comments in `ps4_main.cpp` now say so; the code line endings
+    warning stays written next to that branch. `launch.txt` without `direct`
+    (a game picked in Big Picture, unless that title has `boot-direct-<title ID>.txt`) still runs Big Picture
+    for 20 frames first; the first game a process starts does not use `launch.txt`. Comments in `ps4_main.cpp` now say so; the code line endings
     stay CRLF.
   - Cache names and the SPU key are unchanged.
   - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
     the file image`), `scripts/check-eboot.sh` exit 0. Built with `-DPS4_LTO=thin` (plain + ThinLTO, not
-    the profile-guided shipping build), executable 128,295,648 bytes
+    the profile-guided shipping build), executable 128,295,592 bytes
     (`/home/bear5/rpcs3-build/oelf/v03.25.elf`), package `rpcs3-v03.25.pkg` 119,537,664 bytes, md5
-    `01aaf76e1287e9d79f28f8da66ccae5e`; `patches/rpcs3-ps4.patch` regenerated (source repo commit
-    `55aeb6300`). `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.25.pkg` with `--keep-old` and the
+    `b0b2fbf8ef728de9dddea5b0f61f367b`; `patches/rpcs3-ps4.patch` regenerated (source repo commits
+    `55aeb6300` and `d3a40f411`). `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.25.pkg` with `--keep-old` and the
     read-back md5 was the same. Not tried on the console yet: after pressing Cross on a game in the XMB,
     the new process's `RPCS3.log` should have no `Big Picture Mode: booting window` line, and
-    `boot-trace.log` should show `booting /data/rpcs3/dev_hdd0/game/NPUA80472 directly (boot-direct)`.
+    `boot-trace.log` should show `booting /data/rpcs3/dev_hdd0/game/NPUA80472 directly (XMB game launch)`.

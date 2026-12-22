@@ -24826,10 +24826,10 @@ index 000000000..c920b31a1
 +}
 diff --git a/rpcs3/ps4/ps4_main.cpp b/rpcs3/ps4/ps4_main.cpp
 new file mode 100644
-index 000000000..9778fb495
+index 000000000..a2e7e7152
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_main.cpp
-@@ -0,0 +1,3950 @@
+@@ -0,0 +1,3954 @@
 +// rpcs3: RPCS3's PS4 frontend.
 +//
 +// No Qt: the emulator's callbacks are set up here (as rpcs3/headless_application.cpp and
@@ -25783,7 +25783,7 @@ index 000000000..9778fb495
 +		constexpr std::string_view suffix = "/USRDIR/EBOOT.BIN";
 +		const std::string target = vfs::get(argv[0].substr(0, argv[0].size() - suffix.size()));
 +
-+		if (target.empty() || !fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, target + "\ndirect\n"))
++		if (target.empty() || !fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, target + "\ndirect\nxmb\n"))
 +		{
 +			return false;
 +		}
@@ -25835,6 +25835,9 @@ index 000000000..9778fb495
 +// analysis every time; booted directly it ran - v01.93)
 +static bool s_boot_direct = false;
 +
++// v03.25: launch.txt "xmb" line: the direct boot is a game start from VSH's XMB (for the boot trace)
++static bool s_xmb_launch = false;
++
 +static void ps4_xmb_reset_metadata_db_once();
 +
 +bool ps4_boot_in_fresh_process(const std::string& path, const std::string& title_id = {})
@@ -25870,7 +25873,7 @@ index 000000000..9778fb495
 +// frames). The game is the first thing the new process draws, as with remote boot-direct.
 +bool ps4_xmb_boot_game_in_fresh_process(const std::string& path)
 +{
-+	if (!fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, path + "\ndirect\n"))
++	if (!fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, path + "\ndirect\nxmb\n"))
 +	{
 +		return false;
 +	}
@@ -27333,6 +27336,7 @@ index 000000000..9778fb495
 +			const std::string& l = lines[i];
 +			if (l == "spawn") g_ps4_spawn = true;
 +			else if (l == "direct") s_boot_direct = true;
++			else if (l == "xmb") s_xmb_launch = true;
 +			else if (l.starts_with("argv ")) s_spawn_argv.push_back(l.substr(5));
 +			else if (l.starts_with("envp ")) s_spawn_envp.push_back(l.substr(5));
 +			else if (l.starts_with("data "))
@@ -28693,7 +28697,7 @@ index 000000000..9778fb495
 +				ps4_xmb_reset_metadata_db_once();
 +			}
 +
-+			ps4_trace("booting %s directly (boot-direct)", target.c_str());
++			ps4_trace("booting %s directly (%s)", target.c_str(), s_xmb_launch ? "XMB game launch" : "boot-direct");
 +			Emu.SetForceBoot(true);
 +			if (const game_boot_result error = Emu.BootGame(target, "", false, cfg_mode::custom, ""); error != game_boot_result::no_errors)
 +			{

@@ -248,8 +248,8 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   freed FIFO control memory) and handles the exitspawn that `vsh.self` can use to start a game: an HDD
   game EBOOT now restarts the app with the game folder in `launch.txt`. The v03.24 console test worked:
   VSH used `sys_process_spawns_a_self2`, the RSX teardown passed, and the game ran with its own settings.
-  Big Picture showed for about 20 frames before the game, so v03.25 puts `direct` in `launch.txt` for the
-  XMB start (both the `sys_process_spawns_a_self2` path and the exitspawn path): the restarted app boots
+  Big Picture showed for about 20 frames before the game, so v03.25 puts `direct` (and an `xmb` marker) in
+  `launch.txt` for the XMB start (both the `sys_process_spawns_a_self2` path and the exitspawn path): the restarted app boots
   the game directly, without Big Picture first. Not yet tried on the console.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
