@@ -261,6 +261,17 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   to `RPCN`, enter your RPCN account, save and restart the title; RPCN logs in when a game starts. The
   Home Menu only opens while a game runs, and the tab does not create an RPCN account. Not yet tried on
   the console.
+- **XMB network detection and Internet Connection Test (v03.27):** the guest PS3 VSH/XMB now sees a
+  connected network. `np_handler` derives a stable Ethernet address from the PSID and reports the guest
+  IPv4 address and netmask (`255.255.255.0`), and `sys_net` accepts the `SYS_NET_SOCK_NETCTL` socket used
+  by VSH and answers the `AF_ROUTE` route, `ioctl` and `sysctl` queries from `SceNetCtl`. The DHCP
+  client's UDP port 68 socket is bound to a loopback port and gets synthetic DHCP OFFER/ACK replies from
+  the configured guest address, so XMB Settings -> Network Settings -> Internet Connection Test shows
+  `Obtain IP Address: Succeeded` and `Internet Connection: Succeeded`. Tested on the console with the
+  v0352 test build of this source; the v03.27 package is uploaded to `/data/pkg` (install it with
+  GoldHEN's Package Installer). The toolchain now keeps the `crt1.S` SDK version `0x04508101` when
+  `create-fself` makes `eboot.bin` (the v1.3 default `1.00` made PS4 libkernel refuse the 108th thread
+  during `vsh` boot).
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

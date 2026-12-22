@@ -3275,3 +3275,52 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     show the Save dialog and write `/data/rpcs3/custom_configs/config_<TITLE>.yml`; after that title is
     restarted with `Connected` + `RPCN` and a real account, `RPCS3.log` should print `Successfully logged
     on RPCN!`. Account creation and the actual RPCN login were not tested.
+- **v03.27** (built, packaged and uploaded 2026-12-22; Internet Connection Test passed with test build
+  v0352): network detection for the guest PS3 VSH/XMB and synthetic DHCP.
+  - What was missing: XMB Settings -> Network Settings -> Internet Connection Test said "An Ethernet
+    cable is not connected." On the PS4 port `np_handler::discover_ether_address()` returned false, so
+    the guest had no interface/MAC and `SceNetCtl` could not obtain an IP address. Once the netctl
+    queries were answered, `SceNetCtl`/`SceNetDhcp` bound a UDP socket to port 68 (the host already uses
+    port 68, so `bind` returned `EADDRINUSE`) and its DHCP DISCOVER/REQUEST never left the console.
+  - `np_handler` (`Emu/NP/np_handler.cpp`): on PS4 `discover_ether_address()` builds a stable local MAC
+    from `g_cfg.sys.console_psid` (first 6 bytes, unicast/local bits) and `get_netmask()` returns
+    `255.255.255.0`; the synthetic DHCP reply uses the existing local IP, gateway (`.1` on the /24) and
+    DNS (`get_dns_ip()`, 8.8.8.8 in this test).
+  - `sys_net` (`Emu/Cell/lv2/sys_net.{cpp,h}`): added `SYS_NET_EPERM`, `SYS_NET_SOCK_NETCTL` socket type
+    (accepted by `socket()` and handled in the type name formatter), `SYS_NET_AF_ROUTE`/`SYS_NET_AF_LINK`
+    families, `sys_net_infoctl` accepting the `SceNetCtl` commands 53, 55 and 56 (command 55 sends the
+    link-up event to the guest event queue; 53 and 56 return `CELL_OK` without filling data),
+    `sys_net_control` link-type command `0x80020001` (returns `0x8` 100BASE-TX full duplex when connected),
+    `sys_net_bnet_ioctl` replies for the interface queries (`SIOCGIFADDR`, `SIOCGIFDSTADDR`,
+    `SIOCGIFBRDADDR`, `SIOCGIFNETMASK`, `SIOCGIFMTU`, `SIOCGIFLLADDR`, `SIOCGIFFLAGS`) and acceptance of
+    the address/flag/MTU setters, and `sys_net_bnet_sysctl` `NET_RT_DUMP`/`NET_RT_IFLIST` replies.
+    `sys_net_bnet_setsockopt` now accepts 1/2-byte option values (the DHCP client sets
+    `IP_MULTICAST_TTL` with `optlen=1`).
+  - `lv2_socket_native` (`sys_net/lv2_socket_native.{cpp,h}`): on `__ORBIS__` the IP-level options use the
+    PS4 native FreeBSD numbers (`SYS_NET_IP_*`); the OpenOrbis `netinet/in.h` `IP_*` macros are Linux
+    numbers and made `setsockopt` fail with `ENOPROTOOPT`. `IP_MULTICAST_IF` passes the raw network-order
+    `in_addr` bytes (not a host-order int). Binding UDP port 68 now binds an ephemeral loopback port
+    instead; `sendto()` to port 67 parses the BOOTP/DHCP message and sends a synthetic OFFER/ACK from the
+    configured guest address to that loopback port, and `recvfrom()` presents the source as port
+    67/gateway so the guest's `select`/`poll` wakes. The socket type is checked (`SYS_NET_SOCK_DGRAM`).
+    `SYS_NET_AF_ROUTE` sockets are accepted only as `SYS_NET_SOCK_RAW`/`SYS_NET_SOCK_NETCTL`; DGRAM/STREAM
+    return `EPROTONOSUPPORT` instead of reaching the `AF_INET` assert in `create_socket()`. Short
+    `setsockopt` values are read safely in `lv2_socket_native` and `lv2_socket_raw`.
+  - Toolchain (`toolchain/ps4-love-style.cmake`, workspace commit): `ps4_add_eboot` now passes
+    `--sdkver=0x04508101` to `create-fself`. v1.3 defaults to `0x01000051`, which overwrites the
+    `crt1.S` process-parameter SDK word and made PS4 libkernel return `EAGAIN` on the 108th live pthread
+    during `vsh` boot; keeping `0x04508101` fixes that crash. Verified the OELF `0x61000001` phdr points
+    to word `0x04508101`.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
+    the file image`), `scripts/check-eboot.sh` exit 0. Built with `-DPS4_LTO=thin` (plain + ThinLTO, not
+    the profile-guided build, as v03.26); executable 128,414,624 bytes
+    (`/home/bear5/rpcs3-build/oelf/v03.27.elf`), OELF 132,436,336 bytes, package `rpcs3-v03.27.pkg`
+    119,603,200 bytes, md5 `4c7bfa2fe0e60d2c1e1dbfbdf8e0d5f8`; `patches/rpcs3-ps4.patch` regenerated
+    (182 files; source repo commits `348dd3586` and `9d303f7e2`). `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.27.pkg`
+    with `--keep-old` and the read-back md5 was the same. SPU key/cache names unchanged.
+  - Console result (test build v0352, `/data/rpcs3/exe/v0352.bin`, same source as the package): fresh
+    boot reached the XMB and Settings -> Network Settings -> Internet Connection Test showed
+    "Connection test completed." with `Obtain IP Address: Succeeded` and `Internet Connection: Succeeded`.
+    The v0350 debug trace showed DHCP `sendto len=300 addr=1 port=67 family=2` DISCOVER answered with
+    OFFER and REQUEST answered with ACK; the final v0352 build has those debug logs removed. The v03.27
+    package itself was uploaded but not installed/started from the XMB menu yet.

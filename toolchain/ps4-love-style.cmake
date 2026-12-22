@@ -311,10 +311,12 @@ function(ps4_add_eboot target)
     add_custom_command(
         OUTPUT ${out_dir}/eboot.bin
         COMMAND ${CMAKE_COMMAND} -E make_directory ${out_dir}
+        # Keep the SDK version from crt1.S: create-fself v1.3 defaults to 1.00, and that
+        # version makes PS4 libkernel refuse the 108th live pthread (EAGAIN) at vsh boot.
         COMMAND ${CMAKE_COMMAND} -E env OO_PS4_TOOLCHAIN=${OPENORBIS}
             ${OPENORBIS}/bin/create-fself -in=$<TARGET_FILE:${target}>
             -out=${out_dir}/${target}.oelf --eboot ${out_dir}/eboot.bin
-            --paid ${PS4_PAID} --authinfo ${PS4_AUTH_INFO}
+            --paid ${PS4_PAID} --authinfo ${PS4_AUTH_INFO} --sdkver=0x04508101
         COMMAND ${CMAKE_COMMAND} -DOELF=${out_dir}/${target}.oelf
             -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check-oelf.cmake
         COMMAND python3 ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check-oelf-data.py ${out_dir}/${target}.oelf
