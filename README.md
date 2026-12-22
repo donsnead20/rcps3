@@ -251,6 +251,16 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   Big Picture showed for about 20 frames before the game, so v03.25 puts `direct` (and an `xmb` marker) in
   `launch.txt` for the XMB start (both the `sys_process_spawns_a_self2` path and the exitspawn path): the restarted app boots
   the game directly, without Big Picture first. Not yet tried on the console.
+- **Network and RPCN settings in the home menu (v03.26):** the in-game Home Menu (L3 + R3) -> Settings
+  has a new **Network** tab (seventh tab, friends icon). `Internet enabled` and `PSN status`
+  (`Disconnected`, `Simulated`, `RPCN`) are saved with Square into the running game's custom config
+  (`/data/rpcs3/custom_configs/config_<TITLE>.yml`) and take effect at the next start of that title;
+  they are not written to global `config.yml`. `RPCN server`, `RPCN username`, `RPCN password` and
+  `RPCN token` open the on-screen keyboard (Cross) and save to `/data/rpcs3/rpcn.yml` at once; the
+  password and token show as `********`. For RPCN, set `Internet enabled` to `Connected`, `PSN status`
+  to `RPCN`, enter your RPCN account, save and restart the title; RPCN logs in when a game starts. The
+  Home Menu only opens while a game runs, and the tab does not create an RPCN account. Not yet tried on
+  the console.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

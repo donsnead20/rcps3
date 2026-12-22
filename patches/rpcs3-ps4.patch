@@ -12420,22 +12420,240 @@ index ddd002989..dd1269eeb 100644
  
  			animation_color_interpolate fade_animation{};
  		};
+diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.cpp b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.cpp
+index 22fbc1318..dda7abd78 100644
+--- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.cpp
++++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.cpp
+@@ -106,5 +106,81 @@ namespace rsx
+ 			m_checkbox->set_checked(m_last_value);
+ 			return horizontal_layout::get_compiled();
+ 		}
++
++		home_menu_text_entry::home_menu_text_entry(const std::string& label, const std::string& value, bool masked)
++			: m_label_text(label)
++			, m_value_text(value)
++			, m_masked(masked)
++		{
++			auto_resize = false;
++		}
++
++		void home_menu_text_entry::set_value(const std::string& value)
++		{
++			if (m_value_text == value)
++			{
++				return;
++			}
++
++			m_value_text = value;
++			m_is_compiled = false;
++		}
++
++		std::string home_menu_text_entry::display_value() const
++		{
++			if (m_value_text.empty())
++			{
++				return get_localized_string(localized_string_id::HOME_MENU_SETTINGS_NETWORK_NOT_SET);
++			}
++
++			if (m_masked)
++			{
++				return "********";
++			}
++
++			return m_value_text;
++		}
++
++		void home_menu_text_entry::set_size(u16 w, u16 h)
++		{
++			clear_items();
++			m_value_label = nullptr;
++
++			const u16 value_w = w / 2;
++			const u16 reserved_w = value_w + menu_entry_margin * 2 + 15;
++			const u16 label_w = (w > reserved_w) ? static_cast<u16>(w - reserved_w) : 1;
++
++			std::unique_ptr<overlay_element> title = std::make_unique<label>(m_label_text);
++			title->set_size(label_w, menu_entry_height);
++			title->set_font(16);
++			title->set_wrap_text(true);
++			title->align_text(text_align::left);
++			title->back_color.a = 0.f;
++
++			std::unique_ptr<overlay_element> value = std::make_unique<label>(display_value());
++			value->set_size(value_w, menu_entry_height);
++			value->set_font(16);
++			value->set_wrap_text(true);
++			value->align_text(text_align::right);
++			value->back_color.a = 0.f;
++			m_value_label = static_cast<label*>(value.get());
++
++			horizontal_layout::set_size(w, std::max(h, menu_entry_height));
++			horizontal_layout::advance_pos = menu_entry_margin / 2;
++			this->pack_padding = 15;
++
++			add_element(title);
++			add_element(value);
++		}
++
++		compiled_resource& home_menu_text_entry::get_compiled()
++		{
++			if (m_value_label)
++			{
++				m_value_label->set_text(display_value());
++			}
++
++			return horizontal_layout::get_compiled();
++		}
+ 	}
+ }
+diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.h b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.h
+index 50e1bb27e..253341607 100644
+--- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.h
++++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_components.h
+@@ -116,6 +116,25 @@ namespace rsx
+ 			checkbox* m_checkbox = nullptr;
+ 		};
+ 
++		// v03.26: a read-only text row (label on the left, value on the right). A text box is edited with the OSK.
++		struct home_menu_text_entry : public horizontal_layout
++		{
++		public:
++			home_menu_text_entry(const std::string& label, const std::string& value, bool masked = false);
++
++			void set_value(const std::string& value);
++			void set_size(u16 w, u16 h = menu_entry_height) override;
++			compiled_resource& get_compiled() override;
++
++		private:
++			std::string display_value() const;
++
++			std::string m_label_text;
++			std::string m_value_text;
++			label* m_value_label = nullptr;
++			bool m_masked = false;
++		};
++
+ 		template <typename T>
+ 		struct home_menu_dropdown : public home_menu_setting<T, cfg::_enum<T>>
+ 		{
 diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
-index 683e6dbec..efd650ecb 100644
+index 683e6dbec..3440150e1 100644
 --- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
 +++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.cpp
-@@ -2,6 +2,10 @@
+@@ -1,6 +1,14 @@
+ #include "stdafx.h"
  #include "overlay_home_menu_settings.h"
  #include "Emu/system_config.h"
- 
++#include "Emu/System.h"
++#include "Emu/NP/rpcn_config.h"
++#include "Emu/RSX/Overlays/overlay_manager.h"
++#include "Emu/RSX/Overlays/overlay_osk.h"
++
 +#ifdef __ORBIS__
 +bool ps4_console_pro_base_mode(); // rpcs3/ps4/ps4_main.cpp: a PS4 Pro in base mode
 +#endif
-+
+ 
  namespace rsx
  {
- 	namespace overlays
-@@ -158,6 +162,16 @@ namespace rsx
+@@ -19,6 +27,7 @@ namespace rsx
+ 			add_page(home_menu::fa_icon::settings, std::make_shared<home_menu_settings_advanced>(x, y, width, height, use_separators, nullptr));
+ 			add_page(home_menu::fa_icon::settings_sliders, std::make_shared<home_menu_settings_overlays>(x, y, width, height, use_separators, nullptr));
+ 			add_page(home_menu::fa_icon::settings_gauge, std::make_shared<home_menu_settings_performance_overlay>(x, y, width, height, use_separators, nullptr));
++			add_page(home_menu::fa_icon::friends, std::make_shared<home_menu_settings_network>(x, y, width, height, use_separators, nullptr));
+ 			add_page(home_menu::fa_icon::bug, std::make_shared<home_menu_settings_debug>(x, y, width, height, use_separators, nullptr));
+ 
+ 			// Select the first item
+@@ -134,6 +143,89 @@ namespace rsx
+ 			return compiled_resources;
+ 		}
+ 
++		void home_menu_settings_page::add_text_entry(const std::string& label, std::function<std::string()> getter, std::function<void(const std::string&)> setter, bool masked, u32 char_limit, u32 panel_flag)
++		{
++			std::unique_ptr<overlay_element> elem = std::make_unique<home_menu_text_entry>(label, getter(), masked);
++			elem->set_size(this->w, menu_entry_height);
++			auto* text_entry = static_cast<home_menu_text_entry*>(elem.get());
++
++			add_item(elem, [this, text_entry, label, getter, setter, masked, char_limit, panel_flag](pad_button btn) -> page_navigation
++			{
++				if (btn != pad_button::cross)
++				{
++					return page_navigation::stay;
++				}
++
++				rsx_log.notice("Home menu: opening OSK for '%s'", label.c_str());
++
++				// The OSK attaches its own input loop and waits for it. Create it on the main thread, after this
++				// callback returns to the home menu's input loop, or the two input loops would wait for each other.
++				Emu.CallFromMainThread([this, text_entry, label, getter, setter, char_limit, panel_flag]()
++				{
++					auto manager = g_fxo->try_get<display_manager>();
++					if (!manager)
++					{
++						return;
++					}
++
++					std::shared_ptr<osk_dialog> raw_dialog = std::make_shared<osk_dialog>();
++					raw_dialog->set_allow_input_on_pause(true);
++					raw_dialog->osk_text = {};
++
++					const std::u16string initial = ascii8_to_utf16(getter());
++					const usz copy_count = std::min<usz>(initial.size(), raw_dialog->osk_text.size() - 1);
++					std::copy_n(initial.begin(), copy_count, raw_dialog->osk_text.begin());
++
++					auto dlg = manager->add(raw_dialog);
++					m_osk_keepalive = dlg; // keeps the dialog alive for the close callback without a shared_ptr cycle
++					osk_dialog* osk = dlg.get();
++
++					osk->on_osk_close = [this, text_entry, setter, osk, label](s32 status)
++					{
++						if (status != CELL_OSKDIALOG_CLOSE_CONFIRM)
++						{
++							rsx_log.notice("Home menu: OSK for '%s' closed without changes (status=%d)", label.c_str(), status);
++							return;
++						}
++
++						std::u16string result;
++						for (char16_t c : osk->osk_text)
++						{
++							if (!c)
++							{
++								break;
++							}
++							result.push_back(c);
++						}
++
++						const std::string value = utf16_to_ascii8(result);
++						setter(value);
++						text_entry->set_value(value);
++						refresh();
++
++						rsx_log.notice("Home menu: text setting '%s' updated", label.c_str());
++					};
++
++					OskDialogBase::osk_params params{};
++					params.message = ascii8_to_utf16(label);
++					params.init_text = dlg->osk_text.data();
++					params.charlimit = char_limit;
++					params.prohibit_flags = CELL_OSKDIALOG_NO_SPACE | CELL_OSKDIALOG_NO_RETURN;
++					params.panel_flag = panel_flag;
++					params.layout.x_align = CELL_OSKDIALOG_LAYOUTMODE_X_ALIGN_CENTER;
++					params.layout.y_align = CELL_OSKDIALOG_LAYOUTMODE_Y_ALIGN_CENTER;
++					params.initial_scale = 1.0f;
++					params.base_color = { 0.2f, 0.2f, 0.2f, 1.0f };
++					params.dimmer_enabled = true;
++					params.intercept_input = true;
++
++					dlg->Create(params);
++				});
++
++				return page_navigation::stay;
++			});
++		}
++
+ 		home_menu_settings_audio::home_menu_settings_audio(s16 x, s16 y, u16 width, u16 height, bool use_separators, home_menu_page* parent)
+ 			: home_menu_settings_page(x, y, width, height, use_separators, parent, get_localized_string(localized_string_id::HOME_MENU_SETTINGS_AUDIO))
+ 		{
+@@ -158,6 +250,16 @@ namespace rsx
  			add_dropdown(&g_cfg.video.vsync, localized_string_id::HOME_MENU_SETTINGS_VIDEO_VSYNC);
  
  			add_dropdown(&g_cfg.video.frame_limit, localized_string_id::HOME_MENU_SETTINGS_VIDEO_FRAME_LIMIT);
@@ -12452,7 +12670,7 @@ index 683e6dbec..efd650ecb 100644
  			add_unsigned_slider(&g_cfg.video.anisotropic_level_override, localized_string_id::HOME_MENU_SETTINGS_VIDEO_ANISOTROPIC_OVERRIDE, "x", 2, {{0, "Auto"}}, {14});
  
  			add_dropdown(&g_cfg.video.output_scaling, localized_string_id::HOME_MENU_SETTINGS_VIDEO_OUTPUT_SCALING);
-@@ -186,6 +200,15 @@ namespace rsx
+@@ -186,6 +288,15 @@ namespace rsx
  			add_signed_slider(&g_cfg.video.vblank_rate, localized_string_id::HOME_MENU_SETTINGS_ADVANCED_VBLANK_FREQUENCY, " Hz", 30, {}, 30);
  			add_checkbox(&g_cfg.video.vblank_ntsc, localized_string_id::HOME_MENU_SETTINGS_ADVANCED_VBLANK_NTSC);
  			add_checkbox(&g_cfg.video.handle_tiled_memory, localized_string_id::HOME_MENU_SETTINGS_ADVANCED_RSX_MEMORY_TILING);
@@ -12468,6 +12686,75 @@ index 683e6dbec..efd650ecb 100644
  
  			apply_layout();
  		}
+@@ -263,6 +374,38 @@ namespace rsx
+ 			apply_layout();
+ 		}
+ 
++		home_menu_settings_network::home_menu_settings_network(s16 x, s16 y, u16 width, u16 height, bool use_separators, home_menu_page* parent)
++			: home_menu_settings_page(x, y, width, height, use_separators, parent, get_localized_string(localized_string_id::HOME_MENU_SETTINGS_NETWORK))
++		{
++			// The RPCN account lives in rpcn.yml; its fields are saved there as soon as the OSK closes.
++			g_cfg_rpcn.load();
++
++			add_dropdown(&g_cfg.net.net_active, localized_string_id::HOME_MENU_SETTINGS_NETWORK_INTERNET_ENABLED);
++			add_dropdown(&g_cfg.net.psn_status, localized_string_id::HOME_MENU_SETTINGS_NETWORK_PSN_STATUS);
++
++			add_text_entry(get_localized_string(localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_SERVER),
++				[]() { return g_cfg_rpcn.host.to_string(); },
++				[](const std::string& value) { g_cfg_rpcn.set_host(value); g_cfg_rpcn.save(); },
++				false, 64, CELL_OSKDIALOG_PANELMODE_URL);
++
++			add_text_entry(get_localized_string(localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_USERNAME),
++				[]() { return g_cfg_rpcn.npid.to_string(); },
++				[](const std::string& value) { g_cfg_rpcn.set_npid(value); g_cfg_rpcn.save(); },
++				false, 16, CELL_OSKDIALOG_PANELMODE_URL);
++
++			add_text_entry(get_localized_string(localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_PASSWORD),
++				[]() { return g_cfg_rpcn.password.to_string(); },
++				[](const std::string& value) { g_cfg_rpcn.set_password(value); g_cfg_rpcn.save(); },
++				true, 64, CELL_OSKDIALOG_PANELMODE_PASSWORD);
++
++			add_text_entry(get_localized_string(localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_TOKEN),
++				[]() { return g_cfg_rpcn.token.to_string(); },
++				[](const std::string& value) { g_cfg_rpcn.set_token(value); g_cfg_rpcn.save(); },
++				true, 64, CELL_OSKDIALOG_PANELMODE_PASSWORD);
++
++			apply_layout();
++		}
++
+ 		home_menu_settings_debug::home_menu_settings_debug(s16 x, s16 y, u16 width, u16 height, bool use_separators, home_menu_page* parent)
+ 			: home_menu_settings_page(x, y, width, height, use_separators, parent, get_localized_string(localized_string_id::HOME_MENU_SETTINGS_DEBUG))
+ 		{
+diff --git a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.h b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.h
+index 74ae147fc..359a3bc76 100644
+--- a/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.h
++++ b/rpcs3/Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.h
+@@ -30,6 +30,12 @@ namespace rsx
+ 
+ 			bool show_reset_button() const override { return true; }
+ 
++			// v03.26: a text setting edited with the on-screen keyboard. setter() stores the new value.
++			void add_text_entry(const std::string& label, std::function<std::string()> getter, std::function<void(const std::string&)> setter, bool masked, u32 char_limit, u32 panel_flag);
++
++			// v03.26: keeps the last home-menu OSK dialog alive until its close callback has run (no shared_ptr cycle)
++			std::shared_ptr<void> m_osk_keepalive;
++
+ 			void add_checkbox(cfg::_bool* setting, localized_string_id loc_id)
+ 			{
+ 				ensure(setting && setting->get_is_dynamic());
+@@ -344,6 +350,12 @@ namespace rsx
+ 			home_menu_settings_performance_overlay(s16 x, s16 y, u16 width, u16 height, bool use_separators, home_menu_page* parent);
+ 		};
+ 
++		// v03.26: Net settings and the RPCN account (rpcn.yml), edited from the console
++		struct home_menu_settings_network : public home_menu_settings_page
++		{
++			home_menu_settings_network(s16 x, s16 y, u16 width, u16 height, bool use_separators, home_menu_page* parent);
++		};
++
+ 		struct home_menu_settings_debug : public home_menu_settings_page
+ 		{
+ 			home_menu_settings_debug(s16 x, s16 y, u16 width, u16 height, bool use_separators, home_menu_page* parent);
 diff --git a/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp b/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp
 index 1af1d5cf2..0e705744c 100644
 --- a/rpcs3/Emu/RSX/Overlays/Shaders/shader_loading_dialog.cpp
@@ -12556,6 +12843,72 @@ index 89c5227b2..74c7eeee0 100644
  				}
  			}
  		}
+diff --git a/rpcs3/Emu/RSX/Overlays/overlay_osk.cpp b/rpcs3/Emu/RSX/Overlays/overlay_osk.cpp
+index dc62bb5ee..d6f9605ee 100644
+--- a/rpcs3/Emu/RSX/Overlays/overlay_osk.cpp
++++ b/rpcs3/Emu/RSX/Overlays/overlay_osk.cpp
+@@ -104,7 +104,14 @@ namespace rsx
+ 
+ 			const std::u16string new_str = text.length() <= char_limit ? text : text.substr(0, char_limit);
+ 
+-			osk.notice("Setting osk text (text='%s', new_str='%s', char_limit=%d)", utf16_to_ascii8(text), utf16_to_ascii8(new_str), char_limit);
++			if (m_password_mode)
++			{
++				osk.notice("Setting osk text (hidden, char_limit=%d)", char_limit);
++			}
++			else
++			{
++				osk.notice("Setting osk text (text='%s', new_str='%s', char_limit=%d)", utf16_to_ascii8(text), utf16_to_ascii8(new_str), char_limit);
++			}
+ 
+ 			m_preview.caret_position = new_str.length();
+ 			m_preview.set_unicode_text(utf16_to_u32string(new_str));
+@@ -124,7 +131,14 @@ namespace rsx
+ 			// Try to lock. Insert might be called recursively.
+ 			const bool locked = m_preview_mutex.try_lock();
+ 
+-			osk.notice("Inserting into osk at position %d (text='%s', char_limit=%d)", m_preview.caret_position, utf16_to_ascii8(text), char_limit);
++			if (m_password_mode)
++			{
++				osk.notice("Inserting into osk at position %d (hidden, char_limit=%d)", m_preview.caret_position, char_limit);
++			}
++			else
++			{
++				osk.notice("Inserting into osk at position %d (text='%s', char_limit=%d)", m_preview.caret_position, utf16_to_ascii8(text), char_limit);
++			}
+ 
+ 			// Append to output text
+ 			if (m_preview.value.empty())
+@@ -1052,7 +1066,14 @@ namespace rsx
+ 			const usz length = std::min(osk_text.size(), ws.length() + 1) * sizeof(char16_t);
+ 			memcpy(osk_text.data(), ws.c_str(), length);
+ 
+-			osk.notice("on_text_changed: osk_text='%s'", utf16_to_ascii8(ws));
++			if (m_password_mode)
++			{
++				osk.notice("on_text_changed: osk_text hidden (password mode)");
++			}
++			else
++			{
++				osk.notice("on_text_changed: osk_text='%s'", utf16_to_ascii8(ws));
++			}
+ 
+ 			// Muted contrast for placeholder text
+ 			m_preview.fore_color.a = m_preview.value.empty() ? 0.5f : 1.f;
+diff --git a/rpcs3/Emu/RSX/Overlays/overlay_osk.h b/rpcs3/Emu/RSX/Overlays/overlay_osk.h
+index b7015963c..cda5f715b 100644
+--- a/rpcs3/Emu/RSX/Overlays/overlay_osk.h
++++ b/rpcs3/Emu/RSX/Overlays/overlay_osk.h
+@@ -105,6 +105,9 @@ namespace rsx
+ 			osk_dialog();
+ 			~osk_dialog() override = default;
+ 
++			// v03.26: the home menu can pause emulation while it is open; its OSK must still take input
++			void set_allow_input_on_pause(bool allow) { m_allow_input_on_pause = allow; }
++
+ 			void Create(const osk_params& params) override;
+ 			void Close(s32 status) override;
+ 			void Clear(bool clear_all_data) override;
 diff --git a/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp b/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
 index 4467bb21d..2e0683f2e 100644
 --- a/rpcs3/Emu/RSX/Overlays/overlay_perf_metrics.cpp
@@ -18995,7 +19348,7 @@ index c918fd5a5..da57ce200 100644
  
  	if (title_id.empty())
 diff --git a/rpcs3/Emu/localized_string_id.h b/rpcs3/Emu/localized_string_id.h
-index 0bbe6fd81..e40e58f97 100644
+index 0bbe6fd81..1f8be261b 100644
 --- a/rpcs3/Emu/localized_string_id.h
 +++ b/rpcs3/Emu/localized_string_id.h
 @@ -227,6 +227,10 @@ enum class localized_string_id
@@ -19018,6 +19371,21 @@ index 0bbe6fd81..e40e58f97 100644
  	HOME_MENU_SETTINGS_ADVANCED_MAX_SPURS_THREADS,
  	HOME_MENU_SETTINGS_ADVANCED_DRIVER_WAKE_UP_DELAY,
  	HOME_MENU_SETTINGS_ADVANCED_VBLANK_FREQUENCY,
+@@ -289,6 +295,14 @@ enum class localized_string_id
+ 	HOME_MENU_SETTINGS_MOUSE_DEBUG_INPUT_OVERLAY,
+ 	HOME_MENU_SETTINGS_DEBUG_DISABLE_VIDEO_OUTPUT,
+ 	HOME_MENU_SETTINGS_DEBUG_TEXTURE_LOD_BIAS,
++	HOME_MENU_SETTINGS_NETWORK,
++	HOME_MENU_SETTINGS_NETWORK_INTERNET_ENABLED,
++	HOME_MENU_SETTINGS_NETWORK_PSN_STATUS,
++	HOME_MENU_SETTINGS_NETWORK_RPCN_SERVER,
++	HOME_MENU_SETTINGS_NETWORK_RPCN_USERNAME,
++	HOME_MENU_SETTINGS_NETWORK_RPCN_PASSWORD,
++	HOME_MENU_SETTINGS_NETWORK_RPCN_TOKEN,
++	HOME_MENU_SETTINGS_NETWORK_NOT_SET,
+ 	HOME_MENU_SETTINGS_SYSTEM_START_BIG_PICTURE_MODE,
+ 	HOME_MENU_SCREENSHOT,
+ 	HOME_MENU_SAVESTATE,
 diff --git a/rpcs3/Emu/perf_meter.cpp b/rpcs3/Emu/perf_meter.cpp
 index d01fc97f0..c8cd5770d 100644
 --- a/rpcs3/Emu/perf_meter.cpp
@@ -19063,7 +19431,7 @@ index d01fc97f0..c8cd5770d 100644
  {
  	std::lock_guard lock(s_perf_mutex);
 diff --git a/rpcs3/Emu/system_config.h b/rpcs3/Emu/system_config.h
-index 2d53c68ed..c5dc31fd1 100644
+index 2d53c68ed..00bbc67cc 100644
 --- a/rpcs3/Emu/system_config.h
 +++ b/rpcs3/Emu/system_config.h
 @@ -38,6 +38,8 @@ struct cfg_root : cfg::node
@@ -19087,6 +19455,24 @@ index 2d53c68ed..c5dc31fd1 100644
  		cfg::uint<25, 800> resolution_scale_percent{ this, "Resolution Scale", 100, true };
  		cfg::uint<0, 16> anisotropic_level_override{ this, "Anisotropic Filter Override", 0, true };
  		cfg::_float<-32, 32> texture_lod_bias{ this, "Texture LOD Bias Addend", 0, true };
+@@ -338,7 +345,7 @@ struct cfg_root : cfg::node
+ 	{
+ 		node_net(cfg::node* _this) : cfg::node(_this, "Net") {}
+ 
+-		cfg::_enum<np_internet_status> net_active{this, "Internet enabled", np_internet_status::disabled};
++		cfg::_enum<np_internet_status> net_active{this, "Internet enabled", np_internet_status::disabled, true}; // v03.26: editable in the home menu Network tab
+ 		cfg::string ip_address{this, "IP address", "0.0.0.0"};
+ 		cfg::string bind_address{this, "Bind address", "0.0.0.0"};
+ 		cfg::string dns{this, "DNS address", "8.8.8.8"};
+@@ -346,7 +353,7 @@ struct cfg_root : cfg::node
+ 		cfg::_bool upnp_enabled{this, "UPNP Enabled", false};
+ 		cfg::_bool derive_mac_from_psid{this, "Derive MAC from PSID", false};
+ 
+-		cfg::_enum<np_psn_status> psn_status{this, "PSN status", np_psn_status::disabled};
++		cfg::_enum<np_psn_status> psn_status{this, "PSN status", np_psn_status::disabled, true}; // v03.26: editable in the home menu Network tab
+ 		cfg::string country{this, "PSN Country", "us"};
+ 		cfg::_bool clans_enabled{this, "Clans Enabled", false};
+ 	} net{this};
 @@ -390,6 +397,15 @@ struct cfg_root : cfg::node
  		cfg::_bool silence_all_logs{ this, "Silence All Logs", false, true };
  		cfg::string title_format{ this, "Window Title Format", "FPS: %F | %R | %V | %T [%t]", true };
@@ -32044,7 +32430,7 @@ index 000000000..e2b768141
 +	}
 +};
 diff --git a/rpcs3/rpcs3qt/localized_emu.h b/rpcs3/rpcs3qt/localized_emu.h
-index c95885d55..7cab9893a 100644
+index c95885d55..85a9320f2 100644
 --- a/rpcs3/rpcs3qt/localized_emu.h
 +++ b/rpcs3/rpcs3qt/localized_emu.h
 @@ -247,6 +247,10 @@ private:
@@ -32067,6 +32453,21 @@ index c95885d55..7cab9893a 100644
  		case localized_string_id::HOME_MENU_SETTINGS_ADVANCED_MAX_SPURS_THREADS: return tr("Max SPURS Threads", "Advanced");
  		case localized_string_id::HOME_MENU_SETTINGS_ADVANCED_DRIVER_WAKE_UP_DELAY: return tr("Driver Wake-Up Delay", "Advanced");
  		case localized_string_id::HOME_MENU_SETTINGS_ADVANCED_VBLANK_FREQUENCY: return tr("VBlank Frequency", "Advanced");
+@@ -309,6 +315,14 @@ private:
+ 		case localized_string_id::HOME_MENU_SETTINGS_MOUSE_DEBUG_INPUT_OVERLAY: return tr("Mouse Debug Overlay", "Debug");
+ 		case localized_string_id::HOME_MENU_SETTINGS_DEBUG_DISABLE_VIDEO_OUTPUT: return tr("Disable Video Output", "Debug");
+ 		case localized_string_id::HOME_MENU_SETTINGS_DEBUG_TEXTURE_LOD_BIAS: return tr("Texture LOD Bias Addend", "Debug");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK: return tr("Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_INTERNET_ENABLED: return tr("Internet enabled", "Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_PSN_STATUS: return tr("PSN status", "Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_SERVER: return tr("RPCN server", "Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_USERNAME: return tr("RPCN username", "Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_PASSWORD: return tr("RPCN password", "Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_RPCN_TOKEN: return tr("RPCN token", "Network");
++		case localized_string_id::HOME_MENU_SETTINGS_NETWORK_NOT_SET: return tr("(not set)", "Network");
+ 		case localized_string_id::HOME_MENU_SETTINGS_SYSTEM_START_BIG_PICTURE_MODE: return tr("Open Big Picture Mode On Boot", "System");
+ 		case localized_string_id::HOME_MENU_SCREENSHOT: return tr("Take Screenshot");
+ 		case localized_string_id::HOME_MENU_SAVESTATE: return tr("SaveState");
 diff --git a/rpcs3/util/atomic.cpp b/rpcs3/util/atomic.cpp
 index e1503ac01..910b885ad 100644
 --- a/rpcs3/util/atomic.cpp

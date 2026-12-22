@@ -3197,3 +3197,81 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     read-back md5 was the same. Not tried on the console yet: after pressing Cross on a game in the XMB,
     the new process's `RPCS3.log` should have no `Big Picture Mode: booting window` line, and
     `boot-trace.log` should show `booting /data/rpcs3/dev_hdd0/game/NPUA80472 directly (XMB game launch)`.
+- **v03.26** (built, packaged and uploaded 2026-12-22; not tried on the console yet): Network and RPCN
+  settings in the in-game home menu.
+  - What was missing: the v03.25 console files show the RPCN client is compiled in and
+    `/data/rpcs3/rpcn.yml` exists, but the home menu had no Network page; using RPCN needed a PC to edit
+    `config.yml` or the title's custom config (`Net: Internet enabled: Connected`, `Net: PSN status:
+    RPCN`) and `rpcn.yml` (`Host`, `NPID`, `Password`, `Token`).
+  - Where it is: Home Menu (L3 + R3) -> Settings -> Network, the seventh tab (friends icon), before Debug
+    (Debug is now the eighth tab). The Home Menu only opens while a game runs (`pad_thread.cpp`:
+    `!is_vsh && ... && Emu.IsRunning()`), so this page cannot be opened from the XMB/VSH or from Big
+    Picture before a game starts.
+  - UI (`Emu/RSX/Overlays/HomeMenu/overlay_home_menu_settings.{h,cpp}`): `Internet enabled`
+    (`g_cfg.net.net_active`) and `PSN status` (`g_cfg.net.psn_status`) are dropdowns. Both settings are
+    now marked dynamic in `Emu/system_config.h` (the fourth `cfg::_enum` argument is `true`); the home
+    menu's `add_dropdown` requires dynamic settings and would otherwise hit its `ensure` (fatal) when the
+    Home Menu is built. Square opens the existing Save dialog; `g_emu_callbacks.save_emu_settings` calls
+    `Emu.SaveSettings(g_cfg.to_string(), Emu.GetTitleID())`, so while a game runs the values are saved in
+    that title's custom config `/data/rpcs3/custom_configs/config_<TITLE>.yml` and applied to the running
+    `g_cfg` (not global `config.yml`). RPCN still connects at game start, so the new Net values take
+    effect at the next start of that title. At start RPCS3 logs `Net status was set to disconnected so
+    PSN status was disabled.` if `Internet enabled` is Disconnected with PSN status not Disconnected.
+  - The next four rows are text rows for `RPCN server`, `RPCN username`, `RPCN password` and `RPCN token`.
+    Cross opens the in-emulator on-screen keyboard (`osk_dialog`); it starts with the current value and
+    the row name (for example `RPCN username`). Start (Options on the pad) or keyboard Enter confirms
+    and stores the value in `g_cfg_rpcn`, then saves global `/data/rpcs3/rpcn.yml` at once. Circle cancels
+    without a change. Spaces and line returns are off (`CELL_OSKDIALOG_NO_SPACE |
+    CELL_OSKDIALOG_NO_RETURN`), so the fields are single-line and Enter confirms. The username field takes
+    16 characters (the RPCN limit); the other fields take 64. Server and username use the URL keyboard
+    panel; password and token use the password panel (`CELL_OSKDIALOG_PANELMODE_PASSWORD`, the keyboard
+    shows `****`). Empty rows show `(not set)`. Password and token rows show `********` in the list; the
+    saved text is the real value. The row values are not logged, and `osk_dialog` no longer logs its text
+    in password mode (`SetText`, `Insert` and `on_text_changed` log "hidden" instead), so password and
+    token characters do not reach `RPCS3.log`.
+  - Widget (`overlay_home_menu_components.{h,cpp}`): `home_menu_text_entry` is a settings row with the
+    label on the left and the value right-aligned on the right. `set_value` invalidates the row so the
+    new value is drawn after the keyboard closes.
+  - Keyboard from the home menu (`overlay_home_menu_settings.cpp`): the Cross callback returns at once
+    and queues an `Emu.CallFromMainThread` call that adds an `osk_dialog` to the display manager and calls
+    `Create`. `Create` attaches the OSK input loop and waits for that loop to start; doing it on the main
+    thread after the home menu input callback returns keeps the home menu input loop and the OSK input
+    loop from waiting for each other. The OSK is centered and dims the background (`dimmer_enabled`,
+    base color 0.2/0.2/0.2); `intercept_input` is on so a running game does not get the pad input used in
+    the keyboard, and `set_allow_input_on_pause(true)` keeps the keyboard usable when "Pause Emulation
+    During Home Menu" is on. The settings page keeps the dialog in `m_osk_keepalive` (`shared_ptr<void>`)
+    and stores a raw pointer in `on_osk_close`, so the close callback cannot use a freed dialog and there
+    is no shared_ptr cycle. `on_osk_close` runs on the main thread; on `CELL_OSKDIALOG_CLOSE_CONFIRM` it
+    reads `osk_text` (NUL-terminated) with `utf16_to_ascii8`, calls the row setter, updates the row and
+    refreshes the page. The settings page logs `Home menu: opening OSK for '<row>'`, `Home menu: OSK for
+    '<row>' closed without changes (status=N)` or `Home menu: text setting '<row>' updated`.
+  - New English strings (`Emu/localized_string_id.h`, `rpcs3qt/localized_emu.h`): `Network`,
+    `Internet enabled`, `PSN status`, `RPCN server`, `RPCN username`, `RPCN password`, `RPCN token`,
+    `(not set)`.
+  - The page only edits the config files; it does not create an RPCN account, change `Hosts`, validate
+    the username/host/token format, or test the login. `NPID` is shown as stored in `rpcn.yml`; the UI
+    does not call `get_npid()`, so opening the page does not generate a random NPID. A game with `PSN
+    status` `RPCN` (or `Simulated`) and an empty `NPID` still gets the existing generated `RPCS3_...` NPID
+    when it starts, which is not an RPCN account. The home menu's Friends item is built when the home
+    menu opens (`friends_list_dialog::rpcn_configured()` needs a username and password); close and open
+    the home menu again to see it after entering an account. Because the Home Menu is in-game only,
+    configure the RPCN account in any running game, then set `Internet enabled` to `Connected` and
+    `PSN status` to `RPCN` in the title you want, save, and restart that title; `rpcn.yml` is shared by
+    all titles.
+  - Cache names and the SPU key are unchanged.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
+    the file image`), `scripts/check-eboot.sh` exit 0. Built with `-DPS4_LTO=thin` (plain + ThinLTO, not
+    the profile-guided shipping build); executable 128,414,872 bytes
+    (`/home/bear5/rpcs3-build/oelf/v03.26.elf`), package `rpcs3-v03.26.pkg` 119,603,200 bytes, md5
+    `a0077e3611a46686c8f1af2c7dfddf88`; `patches/rpcs3-ps4.patch` regenerated (176 files; source repo
+    commit `051fe171e`). `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.26.pkg` with `--keep-old` and
+    the read-back md5 was the same.
+  - Not tried on the console yet: start a game, open the home menu (L3 + R3), Settings: it should open
+    (no fatal from the Network tab's dropdowns) and show the seventh tab (friends icon) before Debug.
+    Cross on a text row should open the on-screen keyboard; after typing and Options, `rpcn.yml` should
+    have the new value and the row should show it (or `********`). `RPCS3.log` should have
+    `Home menu: opening OSK for 'RPCN username'` and `Home menu: text setting 'RPCN username' updated`,
+    and no password/token characters. Changing `Internet enabled`/`PSN status` and pressing Square should
+    show the Save dialog and write `/data/rpcs3/custom_configs/config_<TITLE>.yml`; after that title is
+    restarted with `Connected` + `RPCN` and a real account, `RPCS3.log` should print `Successfully logged
+    on RPCN!`. Account creation and the actual RPCN login were not tested.
