@@ -24826,10 +24826,10 @@ index 000000000..c920b31a1
 +}
 diff --git a/rpcs3/ps4/ps4_main.cpp b/rpcs3/ps4/ps4_main.cpp
 new file mode 100644
-index 000000000..528e4fe4c
+index 000000000..9778fb495
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_main.cpp
-@@ -0,0 +1,3949 @@
+@@ -0,0 +1,3950 @@
 +// rpcs3: RPCS3's PS4 frontend.
 +//
 +// No Qt: the emulator's callbacks are set up here (as rpcs3/headless_application.cpp and
@@ -25776,15 +25776,14 @@ index 000000000..528e4fe4c
 +bool ps4_exitspawn_in_fresh_process(const std::vector<std::string>& argv, const std::vector<std::string>& envp, const std::vector<u8>& data)
 +{
 +	// PS3 XMB game start (v03.24): vsh.self launches the game with exitspawn (sys_game_process_exitspawn2).
-+	// A game on the HDD (PSN or installed) goes the way of a game picked in Big Picture: launch.txt holds
-+	// the game folder, the app restarts into Big Picture and boots it there with its own config and game
-+	// DB settings
++	// A game on the HDD (PSN or installed): launch.txt holds the game folder and "direct" (v03.25), so the
++	// restarted app boots it directly, without Big Picture, with its own config and game DB settings
 +	if (!argv.empty() && argv[0].starts_with("/dev_hdd0/game/") && argv[0].ends_with("/USRDIR/EBOOT.BIN"))
 +	{
 +		constexpr std::string_view suffix = "/USRDIR/EBOOT.BIN";
 +		const std::string target = vfs::get(argv[0].substr(0, argv[0].size() - suffix.size()));
 +
-+		if (target.empty() || !fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, target + "\n"))
++		if (target.empty() || !fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, target + "\ndirect\n"))
 +		{
 +			return false;
 +		}
@@ -25866,11 +25865,12 @@ index 000000000..528e4fe4c
 +	return false;
 +}
 +
-+// Launch a game from VSH's XMB in a fresh process: launch.txt holds the game folder (Big Picture hands over to
-+// it after a few frames, the way picking the game there does), so it gets its own config and game DB settings
++// Launch a game from VSH's XMB in a fresh process: launch.txt holds the game folder and "direct" (v03.25), so it
++// gets its own config and game DB settings and boots directly - no Big Picture first (v03.24 showed it for 20
++// frames). The game is the first thing the new process draws, as with remote boot-direct.
 +bool ps4_xmb_boot_game_in_fresh_process(const std::string& path)
 +{
-+	if (!fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, path + "\n"))
++	if (!fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, path + "\ndirect\n"))
 +	{
 +		return false;
 +	}
@@ -28663,10 +28663,11 @@ index 000000000..528e4fe4c
 +		ps4::install_firmware_in_background(game_waits);
 +	}
 +	// What to run: a game from launch.txt, else Big Picture mode (the game list).
-+	// A game from launch.txt starts from Big Picture too: Big Picture runs until it has drawn some
-+	// frames, then hands over the way picking the game does. A game that was the first thing the
-+	// process drew could be killed at its first flip (TTT2, MGS4's MGS4.SELF after exitspawn:
-+	// v01.80-84), the same game started from Big Picture ran (v01.91).
++	// A game from launch.txt starts from Big Picture too, unless "direct" is on its second line (remote
++	// boot-direct, and an XMB game start since v03.25): Big Picture runs until it has drawn some frames,
++	// then hands over the way picking the game does. A game that was the first thing the process drew
++	// could be killed at its first flip (TTT2, MGS4's MGS4.SELF after exitspawn: v01.80-84), the same
++	// game started from Big Picture ran (v01.91).
 +	else if (const std::string target = take_launch_target(); !target.empty() && s_boot_direct)
 +	{
 +		queue_main_call([target]()

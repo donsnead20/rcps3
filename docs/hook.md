@@ -3162,3 +3162,36 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `booting /data/rpcs3/dev_hdd0/game/NPUA80472 ... after N frames of Big Picture`, or another check
     that fails. The exitspawn handling and the XMB launch handler have not been run on any machine
     yet; only the build and package checks ran.
+- **v03.25** (built, packaged and uploaded 2026-12-21; v03.24 console result: works): start an XMB game
+  without Big Picture first.
+  - Console result with v03.24 (`/tmp/rpcs3check/v24/`): the VSH session (`RPCS3-prev.log`) passed the DRM and
+    format checks (`NPD hash rebuilt`, `sys_npdrm_check_ekc`, `syscall_475`), VSH freed its RSX context without
+    the access violation (the fix in `sys_rsx_context_free`), and VSH started the game with
+    `sys_process_spawns_a_self2`, not exitspawn: `sys_process_spawns_a_self2: XMB game launch:
+    /data/rpcs3/dev_hdd0/game/NPUA80472` at 1:08.398; the boot trace (`boot-trace-prev.log`) shows
+    `xmb: restarting the app to boot /data/rpcs3/dev_hdd0/game/NPUA80472` at 68.497. The fresh process ran
+    Big Picture (`Big Picture Mode: booted successfully`, flips), then `booting
+    /data/rpcs3/dev_hdd0/game/NPUA80472 after 20 frames of Big Picture` (2.018 s) and `emulation running:
+    LittleBigPlanet™ (NPUA80472)` (6.523 s). The user reported: it works, but Big Picture runs before
+    LittleBigPlanet.
+  - Fix (`ps4/ps4_main.cpp`): `launch.txt` gets `direct` on its second line in
+    `ps4_xmb_boot_game_in_fresh_process` (the `sys_process_spawns_a_self2` path that ran) and in
+    `ps4_exitspawn_in_fresh_process`'s HDD-game block (the v03.24 exitspawn path, not exercised on the
+    console yet). `take_launch_target` sets `s_boot_direct`, so the restarted app takes the direct branch:
+    the first main-thread call does `Emu.SetForceBoot(true); Emu.BootGame(target, "", false,
+    cfg_mode::custom, "")` and no Big Picture mode starts. This is the path remote `boot-direct` and
+    `boot-direct-<title ID>.txt` use (TTT2, Tekken 6, inFamous, GTA IV, Sonic and DMC4 in the PGO training
+    runs, docs/pgo.md); the game is the first thing the new process draws, and the old v01.80-84 first-flip
+    warning stays written next to that branch. `launch.txt` without `direct` (a game picked in Big Picture)
+    still runs Big Picture for 20 frames first. Comments in `ps4_main.cpp` now say so; the code line endings
+    stay CRLF.
+  - Cache names and the SPU key are unchanged.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
+    the file image`), `scripts/check-eboot.sh` exit 0. Built with `-DPS4_LTO=thin` (plain + ThinLTO, not
+    the profile-guided shipping build), executable 128,295,648 bytes
+    (`/home/bear5/rpcs3-build/oelf/v03.25.elf`), package `rpcs3-v03.25.pkg` 119,537,664 bytes, md5
+    `01aaf76e1287e9d79f28f8da66ccae5e`; `patches/rpcs3-ps4.patch` regenerated (source repo commit
+    `55aeb6300`). `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.25.pkg` with `--keep-old` and the
+    read-back md5 was the same. Not tried on the console yet: after pressing Cross on a game in the XMB,
+    the new process's `RPCS3.log` should have no `Big Picture Mode: booting window` line, and
+    `boot-trace.log` should show `booting /data/rpcs3/dev_hdd0/game/NPUA80472 directly (boot-direct)`.

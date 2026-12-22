@@ -234,7 +234,7 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   `/data/rpcs3/no-ppu-fast-first-boot.txt` to turn off fast-first for the boot compile and
   `/data/rpcs3/no-ps4-backoff.txt` to turn off the wait backoff.
 - **Start games from the PS3 XMB and a clean Game column (v03.22):** pressing Cross on a game in the XMB
-  starts it in its own process through Big Picture's hand-over (the game keeps its own settings). The XMB
+  starts it in its own process (the game keeps its own settings). The XMB
   no longer lists RPCS3's test folder (`TEST12345`) or Game Data folders such as LittleBigPlanet's
   `BCUS98148_USER1` as Corrupted Data; the old XMB metadata database is backed up once to
   `/data/rpcs3/mms_db_backup_v0322` and built again on the first v03.22 XMB start. PSN games need no
@@ -246,8 +246,11 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   graphics context to start the game and the emulator froze on an RSX thread access violation (black
   screen). v03.24 fixes that teardown (the RSX thread now waits for a new context instead of using the
   freed FIFO control memory) and handles the exitspawn that `vsh.self` can use to start a game: an HDD
-  game EBOOT now restarts the app with the game folder in `launch.txt`, as a game picked in Big Picture
-  does. Not yet tried on the console.
+  game EBOOT now restarts the app with the game folder in `launch.txt`. The v03.24 console test worked:
+  VSH used `sys_process_spawns_a_self2`, the RSX teardown passed, and the game ran with its own settings.
+  Big Picture showed for about 20 frames before the game, so v03.25 puts `direct` in `launch.txt` for the
+  XMB start (both the `sys_process_spawns_a_self2` path and the exitspawn path): the restarted app boots
+  the game directly, without Big Picture first. Not yet tried on the console.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy
