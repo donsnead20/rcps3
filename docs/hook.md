@@ -3118,25 +3118,47 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     `RSX [0x0000000] VM: Access violation reading location 0x60100040 (unmapped memory)`, `Emulation has
     been frozen!` (`sys_process_spawns_a_self2` was not reached yet). 0x60100040 is `put` in the RSX
     DMA control page at 0x60100000, which `sys_rsx_context_free` had just freed.
-  - Cause: in `sys_rsx_context_free` (`Emu/Cell/lv2/sys_rsx.cpp`) the RSX thread is stopped with
-    `render->state += cpu_flag::ret` and the main thread waits for that flag to clear. The RSX thread's
-    `cpu_task()` clears `ret` after `on_task()` returns, then enters `on_task()` again; `on_task()` only
-    parks in its startup wait loop while `rsx_thread_running` is false, and `rsx_thread_running` was set
-    to false only after the `ret` wait and the three event port/queue calls. The RSX thread therefore
-    saw `rsx_thread_running` still true, built a new `FIFO_control` on the old `ctrl` (0x60100000) and
-    read `put` there after the context memory was freed. This teardown never runs on PS3 (VSH is HLE
-    there); it runs on the PS4 port because `vsh.self` is emulated and frees its RSX context to start
-    the game.
-  - Fix (v03.24, `Emu/Cell/lv2/sys_rsx.cpp`): set `render->rsx_thread_running = false` before
-    `render->state += cpu_flag::ret`, so the RSX thread parks in `on_task()`'s wait loop after it
-    clears `ret`, until a new context is allocated or the emulation stops. No other change; cache
-    names and SPU key are unchanged.
+- **v03.24** (built, packaged and uploaded 2026-12-21, not yet tried on the console): stop the RSX
+  thread crash in VSH's teardown, and start an exitspawn to a game from the XMB in a fresh process.
+  - Cause of the v03.23 black screen: in `sys_rsx_context_free` (`Emu/Cell/lv2/sys_rsx.cpp`) the RSX
+    thread is stopped with `render->state += cpu_flag::ret` and the main thread waits for that flag to
+    clear. The RSX thread's `cpu_task()` clears `ret` after `on_task()` returns, then enters `on_task()`
+    again; `on_task()` only parks in its startup wait loop while `rsx_thread_running` is false, and
+    `rsx_thread_running` was set to false only after the `ret` wait and the three event port/queue
+    calls. The RSX thread therefore saw `rsx_thread_running` still true, built a new `FIFO_control` on
+    the old `ctrl` (0x60100000) and read `put` there after the context memory was freed.
+  - Fix (`Emu/Cell/lv2/sys_rsx.cpp`, `sys_rsx_context_free`): set `render->rsx_thread_running = false`
+    before `render->state += cpu_flag::ret`, so the RSX thread parks in `on_task()`'s wait loop after it
+    clears `ret`, until a new context is allocated or the emulation stops. The previous store after the
+    `ret` wait was removed again: the store before `ret` makes it redundant.
+  - Note on upstream: upstream RPCS3's normal XMB is HLE (Big Picture) and starts a game without a
+    guest VSH, so `sys_rsx_context_free` is not used to start a game there. This port boots `vsh.self`
+    itself (LLE), and `vsh.self` frees its RSX context to start a game.
+  - XMB game start (`ps4/ps4_main.cpp`, `ps4_exitspawn_in_fresh_process`): `vsh.self` can start a game
+    with exitspawn (`sys_game_process_exitspawn2` -> `_sys_process_exit2` -> `lv2_exitspawn`) or with
+    `sys_process_spawns_a_self2` (what v03.22 assumed; the v03.23 log did not reach either call). The
+    v03.22 handler covered only `sys_process_spawns_a_self2`, so an exitspawn to an HDD game EBOOT
+    (`/dev_hdd0/game/<ID>/USRDIR/EBOOT.BIN`) would fall through to `lv2_exitspawn`'s PS3 path and boot
+    in the same process with VSH's settings. v03.24 handles such an exitspawn like the XMB launch list:
+    write the game folder (`vfs::get` of the path without `/USRDIR/EBOOT.BIN`) to
+    `/data/rpcs3/launch.txt`, lower the emulation threads' priority (`ps4_emulation_out_of_the_way`, as
+    remote `boot` does), sync the logs, call `sceSystemServiceLoadExec("/app0/eboot.bin", nullptr)`, and
+    if it returns restore the priorities and remove `launch.txt`. The app restarts, Big Picture runs
+    about 20 frames and then boots the game in its own process with its own config and game DB
+    settings. The disc exitspawn path (`/dev_bdvd/*.iso`) is unchanged. `Emu/VFS.h` is included for
+    `vfs::get`.
+  - Cache names and the SPU key are unchanged.
   - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
     the file image`), `scripts/check-eboot.sh` exit 0. Built with `-DPS4_LTO=thin` (plain + ThinLTO,
-    not the profile-guided shipping build), executable 128,295,584 bytes
+    not the profile-guided shipping build), executable 128,295,600 bytes
     (`/home/bear5/rpcs3-build/oelf/v03.24.elf`), package `rpcs3-v03.24.pkg` 119,537,664 bytes, md5
-    `c37d15a0c8bdd22c39cd75ae5c55411a`; `patches/rpcs3-ps4.patch` regenerated. `tools/push_pkg.py`
-    uploaded `/data/pkg/rpcs3-v03.24.pkg` with `--keep-old` and the read-back md5 was the same. Not tried
-    on the console yet: the next log should show `NPD hash rebuilt`, the RSX teardown without an access
-    violation, and then `sys_process_spawns_a_self2: XMB game launch` and `xmb: restarting the app to
-    boot ...`, or another check that fails.
+    `6e85e8619a8be7a128e6444c8eb48cd9`; `patches/rpcs3-ps4.patch` regenerated (source repo commit
+    `06d52480e`). `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.24.pkg` with `--keep-old` and the
+    read-back md5 was the same. Not tried on the console yet: the next log should show `NPD hash
+    rebuilt`, the RSX teardown without an access violation, then `Process finished ->
+    /dev_hdd0/game/NPUA80472/USRDIR/EBOOT.BIN` and `restarting the app for exitspawn to
+    /dev_hdd0/game/NPUA80472/USRDIR/EBOOT.BIN (XMB game launch)` (or `sys_process_spawns_a_self2: XMB
+    game launch` + `xmb: restarting the app to boot ...` if VSH uses that syscall), the app restart and
+    `booting /data/rpcs3/dev_hdd0/game/NPUA80472 ... after N frames of Big Picture`, or another check
+    that fails. The exitspawn handling and the XMB launch handler have not been run on any machine
+    yet; only the build and package checks ran.

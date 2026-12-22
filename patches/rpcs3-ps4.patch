@@ -9704,7 +9704,7 @@ index 069584c1d..687428cb7 100644
 -error_code sys_process_spawns_a_self2(vm::ptr<u32> pid, u32 primary_prio, u64 flags, vm::ptr<void> stack, u32 stack_size, u32 mem_id, vm::ptr<void> param_sfo, vm::ptr<void> dbg_data);
 +error_code sys_process_spawns_a_self2([[maybe_unused]] ppu_thread& ppu, vm::ptr<u32> pid, u32 primary_prio, u64 flags, vm::ptr<void> stack, u32 stack_size, u32 mem_id, vm::ptr<void> param_sfo, vm::ptr<void> dbg_data);
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
-index 3598e9194..effb3b68e 100644
+index 3598e9194..cd517610c 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_rsx.cpp
 @@ -13,6 +13,7 @@
@@ -9773,6 +9773,14 @@ index 3598e9194..effb3b68e 100644
  	render->state += cpu_flag::ret;
  
  	while (render->state & cpu_flag::ret)
+@@ -527,7 +556,6 @@ error_code sys_rsx_context_free(ppu_thread& ppu, u32 context_id)
+ 	render->display_buffers_count = 0;
+ 	render->current_display_buffer = 0;
+ 	render->ctrl = nullptr;
+-	render->rsx_thread_running = false;
+ 	render->serialized = false;
+ 
+ 	ensure(vm::get(vm::rsx_context)->dealloc(dma_address));
 diff --git a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp b/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp
 index 10ac8aa83..dd24f1e06 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_rsxaudio.cpp
@@ -24818,10 +24826,10 @@ index 000000000..c920b31a1
 +}
 diff --git a/rpcs3/ps4/ps4_main.cpp b/rpcs3/ps4/ps4_main.cpp
 new file mode 100644
-index 000000000..23d90a60d
+index 000000000..528e4fe4c
 --- /dev/null
 +++ b/rpcs3/ps4/ps4_main.cpp
-@@ -0,0 +1,3922 @@
+@@ -0,0 +1,3949 @@
 +// rpcs3: RPCS3's PS4 frontend.
 +//
 +// No Qt: the emulator's callbacks are set up here (as rpcs3/headless_application.cpp and
@@ -24840,6 +24848,7 @@ index 000000000..23d90a60d
 +#include "Emu/System.h"
 +#include "Emu/system_config.h"
 +#include "Emu/system_utils.hpp"
++#include "Emu/VFS.h"
 +#include "Emu/emu_callbacks.h"
 +#include "Emu/IdManager.h"
 +#include "Emu/Cell/PPUThread.h"
@@ -25762,8 +25771,35 @@ index 000000000..23d90a60d
 +static std::vector<std::string> s_spawn_argv, s_spawn_envp;
 +static std::vector<u8> s_spawn_data;
 +
++static void ps4_emulation_out_of_the_way();
++
 +bool ps4_exitspawn_in_fresh_process(const std::vector<std::string>& argv, const std::vector<std::string>& envp, const std::vector<u8>& data)
 +{
++	// PS3 XMB game start (v03.24): vsh.self launches the game with exitspawn (sys_game_process_exitspawn2).
++	// A game on the HDD (PSN or installed) goes the way of a game picked in Big Picture: launch.txt holds
++	// the game folder, the app restarts into Big Picture and boots it there with its own config and game
++	// DB settings
++	if (!argv.empty() && argv[0].starts_with("/dev_hdd0/game/") && argv[0].ends_with("/USRDIR/EBOOT.BIN"))
++	{
++		constexpr std::string_view suffix = "/USRDIR/EBOOT.BIN";
++		const std::string target = vfs::get(argv[0].substr(0, argv[0].size() - suffix.size()));
++
++		if (target.empty() || !fs::write_file(ps4::c_data_root + "/launch.txt", fs::rewrite, target + "\n"))
++		{
++			return false;
++		}
++
++		ps4_trace("restarting the app for exitspawn to %s (XMB game launch)", argv[0].c_str());
++		ps4_emulation_out_of_the_way();
++		ps4_sync_logs(2000);
++		const s32 r = sceSystemServiceLoadExec("/app0/eboot.bin", nullptr);
++		ps4_trace("sceSystemServiceLoadExec failed: 0x%x", r);
++		ps4_watched_set_prio("SPU", 700);
++		ps4_watched_set_prio("PPU", 700);
++		fs::remove_file(ps4::c_data_root + "/launch.txt");
++		return true;
++	}
++
 +	const std::string disc = Emu.GetLastBoot();
 +	if (argv.empty() || !argv[0].starts_with("/dev_bdvd/") || disc.size() < 4 || fmt::to_lower(disc.substr(disc.size() - 4)) != ".iso")
 +	{
@@ -25800,7 +25836,6 @@ index 000000000..23d90a60d
 +// analysis every time; booted directly it ran - v01.93)
 +static bool s_boot_direct = false;
 +
-+static void ps4_emulation_out_of_the_way();
 +static void ps4_xmb_reset_metadata_db_once();
 +
 +bool ps4_boot_in_fresh_process(const std::string& path, const std::string& title_id = {})
