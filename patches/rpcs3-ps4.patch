@@ -11682,7 +11682,7 @@ index 62d986e05..3b00fafef 100644
  
  	return CELL_OK;
 diff --git a/rpcs3/Emu/Cell/lv2/sys_ss.cpp b/rpcs3/Emu/Cell/lv2/sys_ss.cpp
-index d59a6de66..2b73d0641 100644
+index d59a6de66..2d9d79eca 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_ss.cpp
 +++ b/rpcs3/Emu/Cell/lv2/sys_ss.cpp
 @@ -17,6 +17,10 @@
@@ -11711,6 +11711,26 @@ index d59a6de66..2b73d0641 100644
  #else
  	fs::file rnd{"/dev/urandom"};
  
+@@ -244,8 +256,17 @@ error_code sys_ss_appliance_info_manager(u32 code, vm::ptr<u8> buffer)
+ 	case 0x19003:
+ 	{
+ 		// AIM_get_device_id
+-		constexpr u8 idps[] = { 0x00, 0x00, 0x00, 0x01, 0x00, 0x89, 0x00, 0x0B, 0x14, 0x00, 0xEF, 0xDD, 0xCA, 0x25, 0x52, 0x66 };
+-		std::memcpy(buffer.get_ptr(), idps, 16);
++		const u128 configured_idps = g_cfg.sys.console_idps.get();
++		if (configured_idps)
++		{
++			const be_t<u128> idps = configured_idps;
++			std::memcpy(buffer.get_ptr(), &idps, 16);
++		}
++		else
++		{
++			constexpr u8 idps[] = { 0x00, 0x00, 0x00, 0x01, 0x00, 0x89, 0x00, 0x0B, 0x14, 0x00, 0xEF, 0xDD, 0xCA, 0x25, 0x52, 0x66 };
++			std::memcpy(buffer.get_ptr(), idps, 16);
++		}
+ 		if (g_cfg.core.debug_console_mode)
+ 		{
+ 			buffer[5] = 0x81; // DECR
 diff --git a/rpcs3/Emu/Cell/lv2/sys_time.cpp b/rpcs3/Emu/Cell/lv2/sys_time.cpp
 index a71a11ba3..c0022bb7a 100644
 --- a/rpcs3/Emu/Cell/lv2/sys_time.cpp
@@ -21045,7 +21065,7 @@ index d01fc97f0..c8cd5770d 100644
  {
  	std::lock_guard lock(s_perf_mutex);
 diff --git a/rpcs3/Emu/system_config.h b/rpcs3/Emu/system_config.h
-index 2d53c68ed..00bbc67cc 100644
+index 2d53c68ed..47629cd34 100644
 --- a/rpcs3/Emu/system_config.h
 +++ b/rpcs3/Emu/system_config.h
 @@ -38,6 +38,8 @@ struct cfg_root : cfg::node
@@ -21069,7 +21089,15 @@ index 2d53c68ed..00bbc67cc 100644
  		cfg::uint<25, 800> resolution_scale_percent{ this, "Resolution Scale", 100, true };
  		cfg::uint<0, 16> anisotropic_level_override{ this, "Anisotropic Filter Override", 0, true };
  		cfg::_float<-32, 32> texture_lod_bias{ this, "Texture LOD Bias Addend", 0, true };
-@@ -338,7 +345,7 @@ struct cfg_root : cfg::node
+@@ -329,6 +336,7 @@ struct cfg_root : cfg::node
+ 		cfg::_int<-60*60*24*365*100LL, 60*60*24*365*100LL> console_time_offset{ this, "Console time offset (s)", 0 }; // console time offset, limited to +/-100years
+ 		cfg::string system_name{this, "System Name", get_random_system_name()};
+ 		cfg::uint128 console_psid{this, "Console PSID", get_random_psid()};
++		cfg::uint128 console_idps{this, "Console IDPS", u128{}}; // spoofed IDPS (EID0); 0 = built-in default
+ 		cfg::string hdd_model{this, "HDD Model Name", ""};
+ 		cfg::string hdd_serial{this, "HDD Serial Number", ""};
+ 		cfg::node_map_entry sup_argv{ this, "Process ARGV" };
+@@ -338,7 +346,7 @@ struct cfg_root : cfg::node
  	{
  		node_net(cfg::node* _this) : cfg::node(_this, "Net") {}
  
@@ -21078,7 +21106,7 @@ index 2d53c68ed..00bbc67cc 100644
  		cfg::string ip_address{this, "IP address", "0.0.0.0"};
  		cfg::string bind_address{this, "Bind address", "0.0.0.0"};
  		cfg::string dns{this, "DNS address", "8.8.8.8"};
-@@ -346,7 +353,7 @@ struct cfg_root : cfg::node
+@@ -346,7 +354,7 @@ struct cfg_root : cfg::node
  		cfg::_bool upnp_enabled{this, "UPNP Enabled", false};
  		cfg::_bool derive_mac_from_psid{this, "Derive MAC from PSID", false};
  
@@ -21087,7 +21115,7 @@ index 2d53c68ed..00bbc67cc 100644
  		cfg::string country{this, "PSN Country", "us"};
  		cfg::_bool clans_enabled{this, "Clans Enabled", false};
  	} net{this};
-@@ -390,6 +397,15 @@ struct cfg_root : cfg::node
+@@ -390,6 +398,15 @@ struct cfg_root : cfg::node
  		cfg::_bool silence_all_logs{ this, "Silence All Logs", false, true };
  		cfg::string title_format{ this, "Window Title Format", "FPS: %F | %R | %V | %T [%t]", true };
  		cfg::_bool pause_during_home_menu{this, "Pause Emulation During Home Menu", false, false };

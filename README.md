@@ -274,8 +274,8 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   during `vsh` boot).
 - **Shuffle masks passed in registers (v03.28):** a program's SHUFB masks are also compiled in when it
   takes the mask in a register ($80-$127) that it does not write before the SHUFB - the caller's masks,
-  as LittleBigPlanet's job code does. The first run records them in `/data/rpcs3/cache/.../
-  ps4-spu-spec3.dat`, the entry checks the registers, and when a caller passes a different mask that call
+  as LittleBigPlanet's job code does. The first run records them in `ps4-spu-spec3.dat` in the game's
+  cache folder, the entry checks the registers, and when a caller passes a different mask that call
   runs a build of the program without masks (the program is not marked rejected in the spec file, since
   callers can pass different masks). `/data/rpcs3/spu-spec-off.txt` turns the shuffle-mask speculation
   off. Cache names and the SPU key 1 tag are unchanged; the constants are part of a program's IR, so a

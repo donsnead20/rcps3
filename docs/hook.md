@@ -3352,9 +3352,12 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     the file image`). Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping
     build); executable 128,432,008 bytes (`/home/bear5/rpcs3-build/oelf/v03.28.elf`), OELF 132,453,768
     bytes, package `rpcs3-v03.28.pkg` 119,603,200 bytes, md5 `5675dc1d111326e694a202cf47d5176c`;
-    `patches/rpcs3-ps4.patch` regenerated (182 files; source repo commit `7a6f5aed9`).
-    `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.28.pkg` with `--keep-old` and the read-back md5 was
-    the same.
+    `patches/rpcs3-ps4.patch` regenerated (182 files; source repo commits `7a6f5aed9` and `ac570b4a4`).
+    The v0335 test binary and the package also include the Console IDPS change (`sys_ss.cpp` returns the
+    configured `Console IDPS` from `config.yml`, empty = built-in default; `system_config.h`); it was
+    already in the built tree, so commit `ac570b4a4` puts it in the patch and the patch matches the
+    tested binary. `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.28.pkg` with `--keep-old` and the
+    read-back md5 was the same.
   - Console result (test build v0335, `/data/rpcs3/exe/v0335.bin` 113,308,496 bytes, same source as the
     package, build calls itself `plain+lto`): fresh boot reached the pod at about 50 s (29-30 frames/s;
     the pack held the objects), the Story planet and First Steps at about 130 s; First Steps held 17.8
@@ -3368,7 +3371,7 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     0x6e30). LLVM forwards the constant stores into the chunk's loads itself, so the optimized IR and
     code of 0x06c40 were the same with the pass and with the program left out; on the console the pass
     fully on ran First Steps at 17.6 frames/s, the same as without it (v03.28: 17.8). Earlier tests with
-    it on hung in the audio preload (audio SPU 99%, 1 draw a frame) until a run with
-    `no-spu-obj-early.txt` rebuilt the SPU object pack; the cause was not pinned down, so the pass is
-    not in this build. The diagnostic module IR dump (`/data/rpcs3/spu-ir-dump.txt`) used for that
+    it on hung in the audio preload (audio SPU 99%, 1 draw a frame); the hang did not come back after
+    the diagnostic runs (a run with `no-spu-obj-early.txt` and the IR dumps) and its cause was not
+    pinned down, so the pass is not in this build. The diagnostic module IR dump (`/data/rpcs3/spu-ir-dump.txt`) used for that
     comparison was removed.
