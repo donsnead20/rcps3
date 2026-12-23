@@ -3453,3 +3453,35 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     and the probe output has a `SPU threads running` table; the source tree at ac570b4a4 has neither (only the prefix list
     in ps4_hook.cpp). The installed app calls itself 03.27 and the v0335 build 03.27 too, so the built binaries carry
     diagnostics that are not in the patch; source line numbers here are the tree's.
+  - The compiled host code (2026-12-23, no build): the console's `spu-obj-mega-ps4-v1.pack` (57,333,857 bytes,
+    `cache/cache/NPUA80472/ppu-...-EBOOT.BIN/`, header `RPS4SOBJ` + "LLVM 21.1.8 btver2", cut-off epoch 1; 11,181
+    records of `{OBJ1, csize, usize, 0, key[16]}` + zstd data holding MCJIT ELF objects; symbols
+    `__spu-0x<entry>-<hash>` for a program and `__spu-cx<addr>-<hash>` for a chunk inside another program's object;
+    a plain SPU program is in no record when it only runs as such a chunk, e.g. 0x070c0, 0x0dab8, 0x0a098). The old
+    v03.28 pack's 7,623 objects were unpacked to `/tmp/spuobj/NNNN.obj` (NNNN = record number), disassembled with
+    `llvm-objdump -d` (LD_LIBRARY_PATH=`~/ps4tools/llvm21/usr/lib`) and measured for the hot job programs:
+
+    | SPU program | SPU words | host instructions | `%r13` (thread) vec moves | `%rsp` (stack) vec moves | LS moves (`%rbp`) | `vpshufb` |
+    |---|---|---|---|---|---|---|
+    | 0x042e8 | 143 | 864 | 114 | 229 | 46 | 66 |
+    | 0x045c0 | 143 | 864 | 114 | 229 | 46 | 66 |
+    | 0x09770 | 165 | 835 | 151 | 68 | 51 | 53 |
+    | 0x08fd8 | 253 | 1,226 | 177 | 166 | 57 | 133 |
+    | 0x088c0 | 255 | 1,106 | 172 | 143 | 58 | 91 |
+    | 0x06c40 | 335 | 1,187 | 82 | 213 | 30 | 36 |
+    | 0x0a9c0 | 464 | 2,439 | 460 | 232 | 100 | 135 |
+    | 0x07e08 | 495 | 2,001 | 227 | 159 | 183 | 230 |
+    | 0x050d0 | (large) | 5,234 | 869 | 550 | 125 | 145 |
+
+    So the hot guest code costs 3.5-6 host instructions per SPU word, with no calls and a state check
+    (`cmpl $0, 0x14(%r13)`) per block (3-49 a program). The largest part above the arithmetic itself is vector data
+    movement: 16-byte loads/stores of the SPU register file in `spu_thread` (`%r13`, the registers live in the thread
+    structure, not in registers; `get_reg_fixed`/`set_reg_fixed`) and LLVM stack spills (`%rsp`): 25-40% of all
+    instructions (0x042e8 343 of 864, 0x0a9c0 692 of 2,439, 0x08fd8 343 of 1,226). Next is the byte-swap `vpshufb`
+    of each LS access (SPU vectors are held in host byte order), one per load/store. SHUFB itself is not a large
+    cost any more in these programs: SHUFB with a constant mask is 2 instructions (`vpshufb` + `vpor`), and the
+    generic dynamic SHUFB with `vpblendvb` (about 10 instructions) is only 16 instructions' worth in 0x0a9c0 and
+    0x08fd8. LLVM's SLP vectorizer still makes 256-bit integer pairs on this AVX-only CPU
+    (`vextractf128`/`vinsertf128`, 60-156 instruction lines a program), and `vcvtps2pd`/`vaddps` appear in 0x0a9c0,
+    0x06c40 and 0x050d0 although the config says SPU XFloat Accuracy Relaxed. `%r13` = the `spu_thread*`, `%rbp` =
+    the LS pointer.
