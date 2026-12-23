@@ -3437,3 +3437,19 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     and the main thread's 300 us poll loop ends at about 60 ms. So the frame is guest work (about 50 ms) plus an 8 ms RSX tail.
     In the first 26 ms the job managers ramp from 0.6 to 5 running SPU threads (2.7 of 5 busy) while main_thread is 90% in
     `sys_timer_usleep 0 us`; at 50-60 ms the job managers fall to 2 and main_thread sleeps 300 us at a time.
+  - Second look on the console (2026-12-23, app started from the home screen, `boot-exe` v0335, First Steps after a
+    clean boot): 18.6 frames/s at 523 draws, five job managers 68-69%, audio SPU 52%, main_thread 43%, rsx::thread 36%,
+    RSX Recorder 11%. `probe 6 1000`: the RSX thread waits 54.4% (29.4 ms) on semaphore label 78, busy 40.8% (22.1 ms),
+    waits 4.8% (2.6 ms) for the RSX Recorder; main_thread 42.5% in `sys_timer_usleep 0 us` and 26.4% running; submits
+    117.9/s at 1.1-1.3 ms (6.3 a frame), recorder waits 0.40 ms a submit, read faults 89.9/s with the faulting threads
+    at 219.6 ms/s. Same frame shape as the earlier probe: RSX busy 0-24 ms (516 of 523 draws), barrier until about 52 ms,
+    then the last draws and the flip at about 54-56 ms.
+  - `gaps` (profiler on) on First Steps hung the game: 17.0 -> 4.0 -> 0.0 frames/s within two reports, main_thread 98%
+    spinning in PPU 0x004d3c28-0x004d3ca8 (lr 0x004d4024), every other thread waiting, audio SPU 76%, no frames for
+    minutes; `profiler off` did not recover it. The profiler had not been on in earlier First Steps runs (the probe and
+    `top` did not do this). A new boot (home-screen start, then `boot-exe` v0335 and the pod -> Story -> The Gardens ->
+    First Steps presses) reached First Steps again at 18.6 frames/s.
+  - The console's trace has a `gpu waits: N/s, average N us, N% of the time; N sleeps, N ended by the 1 ms timeout` line
+    and the probe output has a `SPU threads running` table; the source tree at ac570b4a4 has neither (only the prefix list
+    in ps4_hook.cpp). The installed app calls itself 03.27 and the v0335 build 03.27 too, so the built binaries carry
+    diagnostics that are not in the patch; source line numbers here are the tree's.
