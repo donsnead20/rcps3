@@ -3375,3 +3375,33 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     the diagnostic runs (a run with `no-spu-obj-early.txt` and the IR dumps) and its cause was not
     pinned down, so the pass is not in this build. The diagnostic module IR dump (`/data/rpcs3/spu-ir-dump.txt`) used for that
     comparison was removed.
+- **After v03.28 on the console** (2026-12-23, no build; measurements for what the remaining 17.8 frames/s
+  of First Steps are):
+  - Cold pack rebuild (the masks of v03.28 learned from scratch): pack and alias renamed, `ps4-spu-spec3.dat`
+    kept (143 programs). Boot 1 compiled 3,556 programs in about 220 s (7 workers, 17.0 MiB written); boot 2
+    loaded 3,596 programs from disk and compiled 5 with new masks in 33 s. First Steps held 17.8-18.0
+    frames/s, the same 523-527 draws and 6.1-6.3 submits a frame as before the rebuild. The masks are not
+    the limit: the SPU profile is flat (about 200 job programs; the top one is 2.8% of the job threads'
+    samples). The original pack and alias were put back; the rebuild is kept as `.pack.v0328-rebuild` /
+    `.alias.v0328-rebuild`.
+  - First Steps here is not the 349-draw scene of v03.09 (20.8-24 frames/s, vertex upload 3.6 ms a frame):
+    the level start now has 523 draws and 5.8-6.0 ms of vertex upload a frame.
+  - The RSX thread's wait on label 78 (52-53% of every frame) is the guest's own frame barrier, not an
+    emulator stall: when it ends all six SPU threads are asleep in a channel wait at the same moment; the
+    RSX thread then runs the last 6-7 draws and the flip, and the main thread leaves its 300 us poll loop.
+    The frame is the SPU job chain: five job managers at 65-68% (each 29 ms of guest JIT code, 10.5 ms of
+    emulator overhead, about 17 ms idle / channel wait a frame), main thread 40%, RSX thread 35% (25 ms
+    busy, 30 ms at the label, 1.4-1.5 ms a submit, 6.3 submits a frame, 15.7 ms GPU busy).
+  - SPU pass list A/B: `/data/rpcs3/no-spu-opt-NPUA80472.txt` (the baseline four passes instead of the LLVM
+    O2 pipeline; all 3,557 programs compiled again in 210 s) gave First Steps 17.6-17.8 frames/s, the same
+    as O2 (17.8-18.0). The switch file was removed again; the pack now also holds the baseline objects
+    (57.3 MiB, 11,180 programs).
+  - Why 30 frames/s does not come from small changes: the guest chain is 55-57 ms a frame and the 30
+    frames/s budget is 33.3 ms. The five job managers' work is about 197 ms a frame (145 ms of guest JIT
+    code plus 52 ms of emulator overhead) against a capacity of 5 x 33.3 = 166 ms, and about 30% of each
+    job manager is idle. The SPU JIT code and the emulator overhead must get about 1.7-2x faster and the
+    idle must fall. Small changes measured so far (shuffle masks, pass list, thread priorities, core
+    pinning, meters off, RSX draws skipped) give 0-2%.
+  - Console state left behind: `Enable Performance Report: false` in `config.yml` and `meters.txt` removed
+    (17.6 -> 17.8 frames/s); `no-spu-opt-NPUA80472.txt` removed; `/data/rpcs3/spu-opt-NPUA80472.txt`
+    (ignored since v03.12) is still there.
