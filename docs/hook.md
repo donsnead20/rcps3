@@ -3409,19 +3409,19 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     idle must fall. Measured so far: shuffle masks and the pass list 0%, meters off +1% (17.6 -> 17.8),
     thread priorities 640 worse (16.4), core pinning much worse (2.0), RSX draws skipped up to +17%.
   - Console state: `Enable Performance Report: false` in `config.yml` and `/data/rpcs3/meters.txt` removed.
-  - Spec file and the entry learn call: the cache folder's `ps4-spu-spec3.dat` was owned by root with mode 644 (files the
-    FTP server writes are root's; the game runs as uid 1), so the game could not append to it. `SITE CHMOD 666` made it
-    writable. A fresh boot with the O2 pack (v0335: 3,608 programs from disk, 1 generated, First Steps 18.0 frames/s at
-    523 draws) then showed the four `SPU spec: ... masks changed` lines again, but no `SPU spec: masks of N programs
-    recorded` line, and the file stayed at 49,068 bytes (mtime Dec 22): the entry learn call of precompiled programs
-    recorded nothing, as in the cold rebuild boot. The 57 `reg` lines in spec3 were recorded in earlier boots; this
-    boot added none. The hot job programs (0xa9c0, 0x88c0, 0x8fd8) have no record, so they run the variable-mask SHUFB
-    code. How the 57 lines were recorded, and why the entry learn call records nothing, was not found.
+  - Spec file and the entry learn call: the cache folder's `ps4-spu-spec3.dat` was owned by root with mode 644 while
+    the game's own files (trace, screenshots) are uid 1, mode 666, so the game could not append to it (`config.yml` is
+    root-owned 644 too). `SITE CHMOD 666` made it writable. A fresh boot with the O2 pack (v0335: 3,608 programs from
+    disk, 1 generated, First Steps 18.0 frames/s at 523 draws) then showed the four `SPU spec: ... masks changed` lines
+    again, but no `SPU spec: masks of N programs recorded` line, and the file stayed at 49,068 bytes (mtime Dec 22).
+    That line is printed before the file is written (SPUHLE.cpp `ps4_spu_spec_learn`), so the entry learn call of
+    precompiled programs never reached the record - the permission is not the cause, and the cold rebuild boot showed
+    the same. The 57 `reg` lines in spec3 predate this boot; this boot added none. The hot job programs (0xa9c0, 0x88c0,
+    0x8fd8) have no record and run the variable-mask SHUFB code. Why the learn call records nothing was not found.
   - `top all` on v0335 at First Steps (3,257 samples a thread, 18.0 frames/s, 523 draws). One job manager: 27.5%
-    `_umtx_op`, 5.3% RSX textures / surfaces, 5.2% `spu_thread::do_dma_transfer`, 3.4%
-    `utils::spin_wait<... vk::flush_request_task::producer_wait>`, 3.0% `memcpy`, 3.1% `spu 0x070c0`, 3.0%
-    recompiled code (unnamed), 1.9% `spu 0x0a9c0`, 1.8% `spu 0x088c0`, 1.5% `spu 0x0dab8`, 1.5%
-    `spu_thread::do_list_transfer`, 1.1% `spu 0x08fd8`, 1.0% `spu_thread::process_mfc_cmd`, 0.9%
-    `spu_thread::do_putllc` (groups: 49.0% recompiled SPU code, 27.6% waiting, 5.3% SPU emulation, 5.3% RSX textures /
-    surfaces, 3.0% copies). Main thread: 38.4% `sched_yield`, 32.1% `kevent`, 3.0% `_umtx_op`, 23.7% recompiled PPU
-    code. RSX thread: 49.8% `kevent`, 7.4% `ioctl`, 7.4% `memcpy`, 6.7% `_umtx_op`, 3.1% `rsx::thread::run_FIFO`.
+    `_umtx_op`, 5.3% RSX textures / surfaces, 5.2% `spu_thread::do_dma_transfer`, 3.4% `utils::spin_wait<...
+    vk::flush_request_task::producer_wait>`, 3.0% `memcpy`, 3.1% `spu 0x070c0`, 3.0% recompiled code (unnamed), 1.9%
+    `spu 0x0a9c0`, 1.8% `spu 0x088c0`, 1.5% `spu 0x0dab8`, 1.5% `spu_thread::do_list_transfer`, 1.1% `spu 0x08fd8`.
+    Top groups: 49.0% recompiled SPU code, 27.6% waiting, 5.3% SPU emulation, 5.3% RSX textures / surfaces, 4.4% other
+    RPCS3 code, 3.9% recompiled helpers, 3.0% memory / copies. Main thread: 38.4% `sched_yield`, 32.1% `kevent`, 23.7%
+    recompiled PPU code. RSX thread: 49.8% `kevent`, 7.4% `ioctl`, 7.4% `memcpy`, 6.7% `_umtx_op`.
