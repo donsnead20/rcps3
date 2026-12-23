@@ -3425,3 +3425,15 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     Top groups: 49.0% recompiled SPU code, 27.6% waiting, 5.3% SPU emulation, 5.3% RSX textures / surfaces, 4.4% other
     RPCS3 code, 3.9% recompiled helpers, 3.0% memory / copies. Main thread: 38.4% `sched_yield`, 32.1% `kevent`, 23.7%
     recompiled PPU code. RSX thread: 49.8% `kevent`, 7.4% `ioctl`, 7.4% `memcpy`, 6.7% `_umtx_op`.
+  - Last trace (v0335, First Steps, 17.0 frames/s, 523 draws): `submits` 103.7/s (6.1 a frame, 1.3-1.4 ms each, about 8 ms of
+    the RSX thread), `vk record` 487 submits waited about 0.6 ms each for the recorder, `gpu waits` 16/s average 7.5-9.8 ms
+    (12-16% of the time; 463-569 sleeps a period, 304-408 ended by the 1 ms timeout), read faults 87.5/s (about 5 a frame) on two
+    128x72 format 0x85 targets with the faulting threads waiting 227 ms/s (13 ms a frame), `sync: faults` 295/s at 841 us, vertex
+    upload 6.0-6.5 ms a frame for 11.7 MiB. RSX thread 36% (21 ms a frame: submits, recorder waits, uploads, flip 1.0-1.6 ms),
+    RSX Recorder 13%, a `Profiler` thread 12%; the five job managers 64-66% each, audio 55%, main_thread 37%.
+  - Probe at 16.8 frames/s (59.5 ms a frame, 523 draws, 2 ms bins from the RSX thread's flip): the RSX thread is busy 0-28 ms
+    (draws 1-515 parsed), then waits about 31 ms on semaphore label 78 (the guest's frame barrier) while the job managers run
+    (26-48 ms: 5.1 SPU threads running of 6); the barrier opens at about 52 ms, the RSX thread runs the last draws and the flip,
+    and the main thread's 300 us poll loop ends at about 60 ms. So the frame is guest work (about 50 ms) plus an 8 ms RSX tail.
+    In the first 26 ms the job managers ramp from 0.6 to 5 running SPU threads (2.7 of 5 busy) while main_thread is 90% in
+    `sys_timer_usleep 0 us`; at 50-60 ms the job managers fall to 2 and main_thread sleeps 300 us at a time.
