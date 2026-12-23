@@ -272,6 +272,16 @@ This fork adds general speed-ups, and a speed profile for the PS3 versions of Li
   GoldHEN's Package Installer). The toolchain now keeps the `crt1.S` SDK version `0x04508101` when
   `create-fself` makes `eboot.bin` (the v1.3 default `1.00` made PS4 libkernel refuse the 108th thread
   during `vsh` boot).
+- **Shuffle masks passed in registers (v03.28):** a program's SHUFB masks are also compiled in when it
+  takes the mask in a register ($80-$127) that it does not write before the SHUFB - the caller's masks,
+  as LittleBigPlanet's job code does. The first run records them in `/data/rpcs3/cache/.../
+  ps4-spu-spec3.dat`, the entry checks the registers, and when a caller passes a different mask that call
+  runs a build of the program without masks (the program is not marked rejected in the spec file, since
+  callers can pass different masks). `/data/rpcs3/spu-spec-off.txt` turns the shuffle-mask speculation
+  off. Cache names and the SPU key 1 tag are unchanged; the constants are part of a program's IR, so a
+  program with register masks gets a new key 1 and compiles once more at its first start after v03.28.
+  On the console (test build v0335) LittleBigPlanet 1's First Steps held 17.8 frames/s, with 3,589
+  programs loaded from the pack before the IR passes and four programs using the no-mask build.
 - [`assets/patches/LittleBigPlanet.yml`](assets/patches/LittleBigPlanet.yml) holds community patches that
   turn off MLAA (on the PPU and the SPU), score bubble effects and blur. Copy it to
   `/data/rpcs3/patches/patch.yml` (merge it if that file already exists) and copy

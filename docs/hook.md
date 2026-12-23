@@ -3324,3 +3324,51 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     The v0350 debug trace showed DHCP `sendto len=300 addr=1 port=67 family=2` DISCOVER answered with
     OFFER and REQUEST answered with ACK; the final v0352 build has those debug logs removed. The v03.27
     package itself was uploaded but not installed/started from the XMB menu yet.
+- **v03.28** (built, packaged and uploaded 2026-12-22; console test v0335): shuffle masks passed in by the
+  caller (SPU registers `$80`-`$127`) and soft register-mask fallback.
+  - What was missing: the compiled-in SHUFB mask constants (`ps4-spu-spec2.dat`, v02.08+) only covered
+    masks a program loads from its local storage with LQR. LittleBigPlanet's job code takes its masks in
+    registers it never writes before the SHUFB (the caller's masks, e.g. 0xa9c0, 0x88c0, 0x8fd8), so
+    those shuffles stayed variable. And when a compiled-in mask differed from the value at the entry,
+    the old fallback marked the program as `reject` in the spec file for ever. That is wrong for a
+    register mask: callers can pass different masks to the same program.
+  - `SPUHLE.cpp` (`ps4_spu_spec_reg_candidates`, `ps4_spu_spec_get`, `ps4_spu_spec_learn`): the dataflow
+    walk of the LQR candidates now also finds the mask registers (`rt` of SHUFB, `$80`-`$127` only) that
+    the program reads before it writes them on any path from its entry (the same walk as the loads; a
+    program with a channel instruction, DMA/mailbox/event, gets none). The first run records them as
+    `<hash> reg<N> <32 hex>` lines in the new `ps4-spu-spec3.dat` (the old file has no register masks);
+    they are compiled in as constants and checked at the entry by the same guard as the LQR masks (the
+    guard loads the SPU thread's `gpr[reg]`). `SPUCommonRecompiler.cpp` hands the running thread's
+    registers to the compiler (`ps4_spu_set_compile_gpr`, next to `ps4_spu_set_compile_ls`).
+  - Guard mismatch for a register mask (`ps4_spu_spec_fail(..., soft=true)`): the program is not marked
+    in the spec file; that call runs a build of the program without masks, built once from its own code
+    and kept in the same slot, so later calls use it too. The LQR-mask fallback is unchanged (`reject`).
+  - `/data/rpcs3/spu-spec-off.txt` turns the shuffle-mask speculation off (LQR and register masks).
+  - Cache: cache names, the SPU key 1 tag (`03.09 Dec 19 2026 18:39:54`) and the pass list are unchanged;
+    the register-mask constants are part of the pre-pass IR, so a program with register masks gets a new
+    key 1 and compiles once more at its first start after v03.28. Programs without them reuse their
+    pack records.
+  - Checks: `JOBS=16 scripts/build-rpcs3.sh` exit 0 (`check-oelf`: `segments OK`, `data sections inside
+    the file image`). Built with `-DPS4_LTO=thin` (plain + ThinLTO, not the profile-guided shipping
+    build); executable 128,432,008 bytes (`/home/bear5/rpcs3-build/oelf/v03.28.elf`), OELF 132,453,768
+    bytes, package `rpcs3-v03.28.pkg` 119,603,200 bytes, md5 `5675dc1d111326e694a202cf47d5176c`;
+    `patches/rpcs3-ps4.patch` regenerated (182 files; source repo commit `7a6f5aed9`).
+    `tools/push_pkg.py` uploaded `/data/pkg/rpcs3-v03.28.pkg` with `--keep-old` and the read-back md5 was
+    the same.
+  - Console result (test build v0335, `/data/rpcs3/exe/v0335.bin` 113,308,496 bytes, same source as the
+    package, build calls itself `plain+lto`): fresh boot reached the pod at about 50 s (29-30 frames/s;
+    the pack held the objects), the Story planet and First Steps at about 130 s; First Steps held 17.8
+    frames/s at 136 s and 161 s (five job managers 67-68%, audio SPU 55%, main thread 41%, RSX 36%).
+    The trace showed 3,589 programs from disk before the IR passes (17.1 MiB read, 58.5 MiB of objects,
+    0 generated) and four programs whose register mask differed from the caller's, each `SPU spec: <hash>
+    - masks changed, built again without them from its own code` (0x033e0 7 words, 0x02ad8 18, 0x04ae8
+    95, 0x04698 50; 0 marked reject). First Steps was checked in a screenshot.
+  - Tried and not kept (v03.29): a dataflow pass that also makes LQR mask constants known at later chunks
+    of the same program (LittleBigPlanet 0x06c40: masks loaded at 0x6c4c-0x6d5c, SHUFB loop chunk at
+    0x6e30). LLVM forwards the constant stores into the chunk's loads itself, so the optimized IR and
+    code of 0x06c40 were the same with the pass and with the program left out; on the console the pass
+    fully on ran First Steps at 17.6 frames/s, the same as without it (v03.28: 17.8). Earlier tests with
+    it on hung in the audio preload (audio SPU 99%, 1 draw a frame) until a run with
+    `no-spu-obj-early.txt` rebuilt the SPU object pack; the cause was not pinned down, so the pass is
+    not in this build. The diagnostic module IR dump (`/data/rpcs3/spu-ir-dump.txt`) used for that
+    comparison was removed.
