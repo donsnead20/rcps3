@@ -3473,15 +3473,18 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     | 0x07e08 | 495 | 2,001 | 227 | 159 | 183 | 230 |
     | 0x050d0 | (large) | 5,234 | 869 | 550 | 125 | 145 |
 
-    So the hot guest code costs 3.5-6 host instructions per SPU word, with no calls and a state check
-    (`cmpl $0, 0x14(%r13)`) per block (3-49 a program). The largest part above the arithmetic itself is vector data
-    movement: 16-byte loads/stores of the SPU register file in `spu_thread` (`%r13`, the registers live in the thread
-    structure, not in registers; `get_reg_fixed`/`set_reg_fixed`) and LLVM stack spills (`%rsp`): 25-40% of all
-    instructions (0x042e8 343 of 864, 0x0a9c0 692 of 2,439, 0x08fd8 343 of 1,226). Next is the byte-swap `vpshufb`
-    of each LS access (SPU vectors are held in host byte order), one per load/store. SHUFB itself is not a large
-    cost any more in these programs: SHUFB with a constant mask is 2 instructions (`vpshufb` + `vpor`), and the
-    generic dynamic SHUFB with `vpblendvb` (about 10 instructions) is only 16 instructions' worth in 0x0a9c0 and
-    0x08fd8. LLVM's SLP vectorizer still makes 256-bit integer pairs on this AVX-only CPU
-    (`vextractf128`/`vinsertf128`, 60-156 instruction lines a program), and `vcvtps2pd`/`vaddps` appear in 0x0a9c0,
-    0x06c40 and 0x050d0 although the config says SPU XFloat Accuracy Relaxed. `%r13` = the `spu_thread*`, `%rbp` =
-    the LS pointer.
+    So the hot guest code costs 3.5-6 host instructions per SPU word; 0x06c40, 0x050d0 and 0x07e08 each have one
+    call (`spu_escape`/`spu_dispatch`/`ps4_spu_spec_fail`), the others none, and there are 3-49 state checks
+    (`cmpl $0, 0x14(%r13)`) a program. The largest part above the arithmetic itself is vector data movement, from
+    two sources that need different fixes: 16-byte loads/stores of the SPU register file in `spu_thread` (`%r13`;
+    the translator's `get_reg_fixed`/`set_reg_fixed` save and reload registers at block boundaries) and LLVM stack
+    spills (`%rsp`); together 25-40% of all instructions (0x042e8 343 of 864, 0x0a9c0 692 of 2,439, 0x08fd8 343 of
+    1,226). Next is the byte-swap `vpshufb` of each LS access (SPU vectors are held in host byte order), one per
+    load/store. SHUFB itself is not a large cost in these programs: SHUFB with a constant mask is 2 instructions
+    (`vpshufb` + `vpor`), and the generic dynamic SHUFB path (`vpblendvb`) occurs 16 times in 0x0a9c0 and 16 in
+    0x08fd8. 256-bit instruction lines (ymm; `vextractf128` 8 and `vinsertf128` 6 in every object) are 18-156 a
+    program; which pass makes them was not checked. `vcvtps2pd`/`vaddps` appear in 0x0a9c0, 0x06c40, 0x050d0,
+    0x088c0, 0x08fd8 and 0x08858 with SPU XFloat Accuracy Relaxed (the translator has f64 opcodes of its own, so
+    this does not show the setting is ignored). 0x042e8 and 0x045c0 have the same numbers because they are two
+    near-identical objects of one module at two addresses (only some `%r13` offsets differ). `%r13` = the
+    `spu_thread*`, `%rbp` = the LS pointer.
