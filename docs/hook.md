@@ -3488,3 +3488,15 @@ starts were read from `/data/rpcs3/boot-trace.log` and `boot-trace-prev.log`:
     this does not show the setting is ignored). 0x042e8 and 0x045c0 have the same numbers because they are two
     near-identical objects of one module at two addresses (only some `%r13` offsets differ). `%r13` = the
     `spu_thread*`, `%rbp` = the LS pointer.
+  - SHUFB insertion codegen trial (v0336 test build, 2026-12-24, reverted): the SHUFB match that inserts a register
+    element at a runtime lane (`insert(get_vr<VT>(op.rb), i, get_scalar(get_vr<VT>(op.ra)))`, `SPULLVMRecompiler.cpp`)
+    lowers on x86 AVX1 through `vpextrd $3, %xmm, 0x150(%rsp,%rax,4)` (4-byte store into a 16-byte stack slot) then
+    `vmovdqa 0x150(%rsp), %xmm0` (16-byte reload). The pattern is in 2,114 of 7,623 objects (21,966 static sites;
+    0x07e08 32, 0x042e8 10, 0x045c0 10, 0x050d0 7). A register-only helper (broadcast index and value,
+    `vpcmpeqd` against [0,1,2,3], `vblendvps`) replaced it in `v0336.bin`; the edit is not kept (patch at
+    `~/rpcs3-build/tmp/spu-dynamic-insert-v0336.patch`). The boot regenerated 1,420 programs with the new code
+    (pack 66.4 MiB); the new 0x042e8 chunk has 793 -> 816 static instructions, `%rsp` vector moves 115 -> 75,
+    `vpextrd` 27 -> 17, `vpcmpeqd` 4 -> 22, `vblendvps` 0 -> 10, and no `vpextrd` stack store (5 instructions
+    `vmovd` + 2 `vpshufd` + `vpcmpeqd` + `vblendvps` instead of 3). First Steps: 18.6, 18.4, 18.6 frames/s at
+    523-527 draws, the same as v0335; the programs with these sites hold little sampled time (0x07e08 39 of 4,096
+    job samples, 0x042e8 25), so the change is too small to show. Reverted; console back on v0335.
